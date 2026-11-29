@@ -20,7 +20,14 @@ def _get(url, path):
 
 def arabic_num(n): return str(n).translate(str.maketrans('0123456789', '٠١٢٣٤٥٦٧٨٩'))
 
-def label(s, a): return f'{SURAH_NAMES[s-1]} {arabic_num(a)}'
+def label(s, a, a2=None):
+    if a2 and a2 != a: return f'{SURAH_NAMES[s-1]} {arabic_num(a)}–{arabic_num(a2)}'
+    return f'{SURAH_NAMES[s-1]} {arabic_num(a)}'
+
+def tag(s, a, a2=None):
+    return f'{s:03d}{a:03d}' + (f'-{a2:03d}' if a2 and a2 != a else '')
+
+def ayah_marker(a): return '\u06DD' + arabic_num(a)
 
 def verse_text(s, a):
     p = _get(f'https://raw.githubusercontent.com/semarketir/quranjson/master/source/surah/surah_{s}.json', f'{CACHE}/surah_{s}.json')
@@ -61,8 +68,9 @@ def audio(s, a):
     if not os.path.exists(repo):
         subprocess.run(['git', 'clone', '--depth', '1', '--filter=blob:none', '--no-checkout',
                         'https://github.com/QuranHub/quran-audio-hafs-alafasy', repo], check=True, capture_output=True)
-    subprocess.run(['git', '-C', repo, 'checkout', 'HEAD', '--', f'verses/{name}', 'verses/000_checksum.md5'], check=True, capture_output=True)
     path = f'{repo}/verses/{name}'
+    if not (os.path.exists(path) and os.path.exists(f'{repo}/verses/000_checksum.md5')):
+        subprocess.run(['git', '-C', repo, 'checkout', 'HEAD', '--', f'verses/{name}', 'verses/000_checksum.md5'], check=True, capture_output=True)
     want = [l.split()[0] for l in open(f'{repo}/verses/000_checksum.md5') if name in l]
     got = hashlib.md5(open(path, 'rb').read()).hexdigest()
     if want and want[0] != got: raise RuntimeError(f'audio checksum mismatch for {name}')

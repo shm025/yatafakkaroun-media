@@ -17,19 +17,37 @@ def _mask(s, font, xy, anchor, direction='rtl'):
     ImageDraw.Draw(im).text(xy, s, font=font, fill=255, anchor=anchor, direction=direction, language='ar' if direction == 'rtl' else 'en')
     return np.asarray(im, np.float32)/255.
 
-def load_scene(s, a):
-    path = os.path.join(ROOT, 'scenes', f'{s:03d}{a:03d}.py')
+def load_scene(s, a, a2=None):
+    path = os.path.join(ROOT, 'scenes', quran.tag(s, a, a2) + '.py')
     spec = importlib.util.spec_from_file_location(f'scene_{s}_{a}', path)
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
     return m
 
 class Reel:
-    def __init__(self, s, a):
-        self.s, self.a = s, a
-        self.scene = load_scene(s, a)
-        self.words = quran.words(s, a)
-        self.audio = quran.audio(s, a)
-        starts, self.dur = timing.word_starts(self.words, self.audio)
+    def __init__(self, s, a, a2=None):
+        self.s, self.a, self.a2 = s, a, (a2 if a2 and a2 != a else None)
+        self.tag = quran.tag(s, a, self.a2)
+        self.scene = load_scene(s, a, self.a2)
+        self.words, starts, self.ayat, files, off = [], [], [], [], 0.0
+        for ay in range(a, (self.a2 or a) + 1):
+            w = quran.words(s, ay); f = quran.audio(s, ay)
+            st, d = timing.word_starts(w, f)
+            i0 = len(self.words)
+            self.words += w; starts += [off + t for t in st]
+            if self.a2:                                   # ayah-end ornament after each ayah in a range
+                self.words.append(quran.ayah_marker(ay)); starts.append(off + max(st[-1] + 0.5, d - 0.35))
+            self.ayat.append(dict(ayah=ay, start=off, end=off + d, first=i0, last=i0 + len(w) - 1))
+            files.append(f); off += d
+        self.dur = off
+        if len(files) == 1: self.audio = files[0]
+        else:
+            self.audio = os.path.join(quran.CACHE, self.tag + '.wav')
+            inp = sum([['-i', f] for f in files], [])
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', *inp, '-filter_complex',
+                            ''.join(f'[{i}:a]' for i in range(len(files))) + f'concat=n={len(files)}:v=0:a=1[a]',
+                            '-map', '[a]', '-ar', '44100', self.audio], check=True)
+            self.dur = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', self.audio],
+                                            capture_output=True, text=True).stdout)
         for i, t in getattr(self.scene, 'TIMING_OVERRIDES', {}).items(): starts[i] = t
         self.T = starts
         self.A0 = getattr(self.scene, 'LEAD_IN', 1.6 if self.dur < 8 else 0.6)
@@ -61,7 +79,7 @@ class Reel:
             self.lines.append(dict(ids=ids, xr=xr, y0=y0, y1=y1, band=m[y0:y1], prefix=prefix))
         self.text_bottom = top + lh*len(lines) + (200 if center else 0)
         ui, uis = _font('Tajawal-Medium.ttf', 40), _font('Tajawal-Medium.ttf', 32)
-        self.m_label = _mask(quran.label(self.s, self.a), uis, (W//2, self.text_bottom + 44), 'ma')
+        self.m_label = _mask(quran.label(self.s, self.a, self.a2), uis, (W//2, self.text_bottom + 44), 'ma')
         self.m_cta = _mask(BRAND['cta'], ui, (W//2, 1700), 'ma')
         self.m_name = np.maximum(_mask(BRAND['name'], uis, (W//2, 1785), 'ma'),
                                  0.8*_mask(BRAND['handle'], _font('Tajawal-Medium.ttf', 26), (W//2, 1830), 'ma', 'ltr'))
@@ -85,7 +103,7 @@ class Reel:
     _vig = None
     def frame(self, tv):
         ta = tv - self.A0
-        k = types.SimpleNamespace(ta=ta, tv=tv, T=self.T, END=self.dur, words=self.words)
+        k = types.SimpleNamespace(ta=ta, tv=tv, T=self.T, END=self.dur, words=self.words, AY=self.ayat)
         surf = skia.Surface(W, H); cv = surf.getCanvas()
         if hasattr(self.scene, 'background'): self.scene.background(cv, k)
         else:
@@ -126,11 +144,11 @@ class Reel:
 
     def render(self, out_dir, workers=2):
         os.makedirs(out_dir, exist_ok=True)
-        tag = f'{self.s:03d}{self.a:03d}'
+        tag = self.tag
         n = int(self.total*FPS); parts = []
         chunks = [(i*n//workers, (i+1)*n//workers, f'{out_dir}/{tag}_part{i}.mp4') for i in range(workers)]
         with Pool(workers) as pool:
-            pool.starmap(_render_chunk, [(self.s, self.a, a, b, p) for a, b, p in chunks])
+            pool.starmap(_render_chunk, [(self.s, self.a, self.a2, a, b, p) for a, b, p in chunks])
         lst = f'{out_dir}/{tag}_parts.txt'
         open(lst, 'w').write(''.join(f"file '{os.path.abspath(p)}'\n" for *_, p in chunks))
         silent = f'{out_dir}/{tag}_silent.mp4'
@@ -144,13 +162,13 @@ class Reel:
         Image.fromarray(self.frame(self.total-1.6)).save(cover, quality=92)
         for *_, p in chunks: os.remove(p)
         os.remove(lst); os.remove(silent)
-        json.dump(dict(verse=f'{self.s}:{self.a}', words=self.words, starts=self.T, audio_dur=self.dur, total=self.total),
+        json.dump(dict(verse=f'{self.s}:{self.a}' + (f'-{self.a2}' if self.a2 else ''), words=self.words, starts=self.T, audio_dur=self.dur, total=self.total),
                   open(f'{out_dir}/{tag}_timing.json', 'w'), ensure_ascii=False, indent=1)
         return out, cover
 
 _cache = {}
-def _render_chunk(s, a, f0, f1, path):
-    r = _cache.get((s, a)) or Reel(s, a); _cache[(s, a)] = r
+def _render_chunk(s, a, a2, f0, f1, path):
+    r = _cache.get((s, a, a2)) or Reel(s, a, a2); _cache[(s, a, a2)] = r
     p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
                           '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', path], stdin=subprocess.PIPE)
     for i in range(f0, f1): p.stdin.write(r.frame(i/FPS).tobytes())
