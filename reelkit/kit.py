@@ -49,7 +49,7 @@ STAND      = dict(hip=100, torso=0,  th1=0,  sh1=0,   th2=0,  sh2=0,   ua1=8,   
 KNEEL_DUA  = dict(hip=22,  torso=6,  th1=71, sh1=-90, th2=71, sh2=-90, ua1=32,  fa1=150, ua2=28,  fa2=145, head=0)
 KNEEL_REST = dict(hip=22,  torso=4,  th1=71, sh1=-90, th2=71, sh2=-90, ua1=18,  fa1=72,  ua2=14,  fa2=68, head=0)
 HALF       = dict(hip=62,  torso=24, th1=62, sh1=-25, th2=40, sh2=-60, ua1=40,  fa1=70,  ua2=-10, fa2=0, head=0)
-SUJOOD     = dict(hip=64,  torso=116, th1=6,  sh1=-90, th2=2,  sh2=-90, ua1=30, fa1=95, ua2=26, fa2=93, head=-6)
+SUJOOD     = dict(hip=64,  torso=104, th1=6,  sh1=-90, th2=2,  sh2=-90, ua1=88, fa1=30, ua2=82, fa2=28, head=14, head_front=1)   # elbows raised, palms forward
 SIT        = dict(hip=14,  torso=-4, th1=88, sh1=20,  th2=80, sh2=10,  ua1=20,  fa1=60,  ua2=10,  fa2=55, head=0)
 HANDS_UP   = dict(hip=100, torso=-3, th1=0,  sh1=0,   th2=0,  sh2=0,   ua1=118, fa1=150, ua2=104, fa2=138, head=-14)
 REACH      = dict(hip=98,  torso=18, th1=12, sh1=0,   th2=-14, sh2=-8, ua1=95,  fa1=100, ua2=60,  fa2=80, head=0)
@@ -86,25 +86,31 @@ def fig_joints(x, pose, face=1, s=SC, y=0.0, tilt=0.0):
     e1 = add(sh, L_UA, pose['ua1']+t); h1 = add(e1, L_FA, pose['fa1']+t)
     e2 = add(sh, L_UA, pose['ua2']+t); h2 = add(e2, L_FA, pose['fa2']+t)
     heart = (lerp(hip[0], sh[0], .72) + 4*face*s, lerp(hip[1], sh[1], .72))
-    return dict(hip=hip, sh=sh, head=head, hands=(h1, h2), heart=heart, s=s,
+    return dict(hip=hip, sh=sh, head=head, hands=(h1, h2), heart=heart, s=s, head_front=pose.get('head_front', 0) > 0.5,
                 segs=[(hip, sh), (hip, k2), (k2, f2), (sh, e2), (e2, h2), (hip, k1), (k1, f1), (sh, e1), (e1, h1)])
 
 def draw_fig(cv, J, col, a=1.0, glow_r=10, heart=None, heart_a=1.0, width=11, blindfold=None):
-    """heart: 'light' (teal glowing), 'hollow' (dark empty), or None. blindfold: color or None."""
+    """heart: 'light' (teal glowing), 'hollow' (dark empty), or None. blindfold: color or None.
+    Far-side limbs (one leg, one arm) are drawn slightly dimmer for depth."""
     if a <= 0.01: return
-    s = J['s']
-    for pass_ in (0, 1):
-        al = a*(0.45 if pass_ == 0 else 1)
-        p = stroke(col, al, width*s*(1.8 if pass_ == 0 else 1))
-        pf = fill(col, al)
-        if pass_ == 0:
-            p.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, glow_r))
-            pf.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, glow_r))
-        path = skia.Path()
-        for (p0, p1) in J['segs']:
-            path.moveTo(*p0); path.lineTo(*p1)
-        cv.drawPath(path, p)
-        cv.drawCircle(J['head'][0], J['head'][1], HR*s*(1.15 if pass_ == 0 else 1), pf)
+    s = J['s']; segs = J['segs']
+    def path_of(ss):
+        p = skia.Path()
+        for (p0, p1) in ss: p.moveTo(*p0); p.lineTo(*p1)
+        return p
+    # glow pass (whole figure)
+    g = stroke(col, a*0.45, width*s*1.8); g.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, glow_r))
+    cv.drawPath(path_of(segs), g)
+    gf = fill(col, a*0.45); gf.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, glow_r))
+    cv.drawCircle(J['head'][0], J['head'][1], HR*s*1.15, gf)
+    far = [c*0.72 for c in col]
+    cv.drawPath(path_of(segs[1:5]), stroke(far, a, width*s))                 # far leg + far arm
+    cv.drawPath(path_of(segs[0:1] + segs[5:7]), stroke(col, a, width*s))     # torso + near leg
+    if not J.get('head_front'): cv.drawCircle(J['head'][0], J['head'][1], HR*s, fill(col, a))
+    cv.drawPath(path_of(segs[7:9]), stroke(col, a, width*s))                # near arm
+    if J.get('head_front'):                                                  # e.g. sujood: head in front of the arms
+        cv.drawCircle(J['head'][0], J['head'][1], HR*s + 3*s, fill(P['bg_bot'], a*0.4))
+        cv.drawCircle(J['head'][0], J['head'][1], HR*s, fill(col, a))
     if blindfold:
         hx, hy = J['head']
         cv.drawRect(skia.Rect(hx-HR*s*1.05, hy-HR*s*0.32, hx+HR*s*1.05, hy+HR*s*0.12), fill(blindfold, a))
