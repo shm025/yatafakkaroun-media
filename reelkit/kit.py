@@ -464,3 +464,192 @@ def burden_stones(cv, J, face, tv, appear, crack=None, gone=None):
                 px, py = x + vx*g + 10*math.sin(tv*2 + k), y + vy*g
                 p = fill(P['teal'], 0.9*math.sin(min(1, g*1.1)*math.pi)); p.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, 2))
                 cv.drawCircle(px, py, 3.2*(1 - 0.5*g), p)
+
+DUST = (150, 142, 128)
+def dust_storm(cv, tv, a=1.0, y0=950, y1=1400, n=70, calm=None):
+    """Wind-blown dust: fast streaks and grains moving right→left (fear, turmoil). a 0→1 = calm→storm.
+    calm=(cx, r): a still, clear zone of radius r around cx (feathered edge) — e.g. sakina around believers."""
+    if a <= 0.01: return
+    rnd = random.Random(21)
+    def k(x):
+        if not calm or calm[1] < 2: return 1.0
+        d = abs(x - calm[0]) / calm[1]
+        return clamp((d - 0.7) / 0.5)
+    for i in range(n):
+        sp = rnd.uniform(500, 900); y = rnd.uniform(y0, y1); ph = rnd.random()
+        x = W + 200 - ((tv*sp + ph*(W + 400)) % (W + 400))
+        y += 12*math.sin(tv*3 + i)
+        if i % 3 == 0:
+            L = rnd.uniform(60, 160)
+            cv.drawLine(x, y, x + L, y - 6, stroke(DUST, 0.28*a*k(x + L/2), 2))
+        else:
+            cv.drawCircle(x, y, rnd.uniform(1.2, 2.6), fill(DUST, 0.55*a*k(x)))
+    haze = skia.Paint(Shader=skia.GradientShader.MakeLinear([(0, y0 - 200), (0, FLOOR)], [C(DUST, 0), C(DUST, 0.10*a)]))
+    cv.drawRect(skia.Rect(0, y0 - 200, W, FLOOR), haze)
+    if calm and calm[1] > 2:   # clear the haze inside the calm zone with a soft cool glow
+        cv.drawOval(skia.Rect(calm[0] - calm[1], y0 - 120, calm[0] + calm[1], FLOOR + 30), glow(P['night'], 0.6*a, 60))
+
+def soft_cloud(cv, x, y, a=1.0, w=300, col=(120, 135, 160)):
+    """A light, calm cloud (creation in order), unlike dark_cloud."""
+    if a <= 0.01: return
+    for dx, dy, r in ((-0.3, 0.05, 0.22), (0.0, -0.06, 0.3), (0.3, 0.04, 0.24), (0.12, 0.1, 0.2), (-0.12, 0.1, 0.2)):
+        cv.drawCircle(x + dx*w, y + dy*w, r*w, glow(col, 0.26*a, 22))
+
+# ---------------- worries (dunya hardships) — muted, no people hurt ----------------
+WORRY = (128, 120, 112)
+def worry_money(cv, tv, cx, cy, a=1.0, u=0.0):
+    """Open, empty wallet; coins and bills slipping out and falling. u: 0→1 progress."""
+    if a <= 0.01: return
+    r = skia.RRect.MakeRectXY(skia.Rect(cx-110, cy-60, cx+110, cy+60), 18, 18)
+    cv.drawRRect(r, fill((70, 62, 58), a)); cv.drawRRect(r, stroke(WORRY, a, 4))
+    cv.drawLine(cx-110, cy-10, cx+110, cy-10, stroke(WORRY, 0.7*a, 3))
+    for j in range(6):
+        t = (u*1.6 + j*0.17) % 1.0
+        x = cx - 70 + j*28 + 20*math.sin(j*2 + tv)
+        y = cy + 40 + t*300
+        coin(cv, x, y, 13, a*(1 - t)*0.8, tv, j)
+    for j in range(3):
+        t = (u*1.2 + j*0.33) % 1.0
+        banknote(cv, cx - 60 + j*60 + 30*math.sin(tv*1.3 + j), cy + 30 + t*280, 20*math.sin(tv*2 + j), a*(1 - t)*0.7, w=80)
+
+def worry_family(cv, tv, cx, cy, a=1.0, u=0.0):
+    """A house cracking in two; two small figures turning their backs and stepping apart."""
+    if a <= 0.01: return
+    sp = 40*ease(u)
+    for side in (-1, 1):
+        p = skia.Path(); ox = side*sp
+        p.moveTo(cx + ox, cy - 150); p.lineTo(cx + ox + side*150, cy - 40); p.lineTo(cx + ox + side*120, cy - 40)
+        p.lineTo(cx + ox + side*120, cy + 110); p.lineTo(cx + ox, cy + 110); p.close()
+        cv.drawPath(p, fill((52, 50, 58), a)); cv.drawPath(p, stroke(WORRY, a, 4))
+    crack = skia.Path(); crack.moveTo(cx, cy - 150)
+    for k, (dx, dy) in enumerate(((-12, -100), (10, -50), (-8, 0), (12, 55), (0, 110))):
+        crack.lineTo(cx + dx*(0.5 + u), cy + dy)
+    cv.drawPath(crack, stroke((20, 22, 30), a, 5))
+    for side in (-1, 1):
+        figure(cv, cx + side*(40 + 70*ease(u)), dict(STAND, head=18), side, WORRY, a, s=0.62, glow_r=4, width=10)
+
+def worry_war(cv, tv, cx, cy, a=1.0, u=0.0):
+    """Damaged buildings with smoke rising and fire glowing behind them (no people)."""
+    if a <= 0.01: return
+    base = cy + 130
+    fl = 0.6 + 0.4*max(0, math.sin(tv*5.3))**4
+    cv.drawOval(skia.Rect(cx - 280, base - 260, cx + 280, base + 40), glow((230, 110, 50), 0.40*a*fl, 70))
+    for j in range(6):                                       # smoke plumes
+        t = (tv*0.22 + j*0.17) % 1.0
+        sx = cx - 160 + (j % 4)*105 + 30*math.sin(tv*0.7 + j); sy = base - 200 - t*260
+        cv.drawCircle(sx, sy, 34 + 60*t, glow((96, 92, 96), 0.55*a*(1 - t), 22))
+    rnd = random.Random(31)
+    for j, (bx, bw, bh) in enumerate(((-230, 80, 170), (-140, 95, 240), (-35, 70, 150), (45, 100, 210), (155, 85, 180))):
+        x0, x1, top = cx + bx, cx + bx + bw, base - bh
+        p = skia.Path(); p.moveTo(x0, base); p.lineTo(x0, top + rnd.uniform(0, 30))
+        for q in range(4):                                     # broken roofline
+            p.lineTo(x0 + bw*(q + 0.5)/4, top + rnd.uniform(-5, 45)); p.lineTo(x0 + bw*(q + 1)/4, top + rnd.uniform(0, 35))
+        p.lineTo(x1, base); p.close()
+        cv.drawPath(p, fill((38, 38, 46), a)); cv.drawPath(p, stroke(WORRY, 0.8*a, 3))
+        for wy in range(int(top) + 50, int(base) - 20, 38):   # windows, a few lit by fire
+            for wx in (x0 + bw*0.28, x0 + bw*0.62):
+                lit = rnd.random() < 0.25
+                cv.drawRect(skia.Rect(wx - 8, wy - 10, wx + 8, wy + 10),
+                            fill((235, 130, 60) if lit else (20, 20, 26), a*(0.5*fl if lit else 0.9)))
+    cv.drawLine(cx - 260, base, cx + 260, base, stroke(WORRY, 0.6*a, 3))
+
+# ---------------- thought bubbles (what a person is worrying about) ----------------
+_TXT = {}
+def text_image(text, size=30, col=(230, 232, 236), font='Tajawal-Medium.ttf', rtl=True):
+    """Arabic-shaped text (Raqm) as a skia image, cached."""
+    key = (text, size, col, font)
+    if key not in _TXT:
+        from PIL import Image as _I, ImageDraw as _D, ImageFont as _F
+        import os as _os, numpy as _np
+        f = _F.truetype(_os.path.join(_os.path.dirname(__file__), '..', 'fonts', font), size, layout_engine=_F.Layout.RAQM)
+        kw = dict(direction='rtl', language='ar') if rtl else {}
+        l, t, r, b = f.getbbox(text, **kw)
+        im = _I.new('RGBA', (r - l + 8, b - t + 8), (0, 0, 0, 0))
+        _D.Draw(im).text((4 - l, 4 - t), text, font=f, fill=tuple(col) + (255,), **kw)
+        arr = _np.ascontiguousarray(_np.asarray(im))
+        _TXT[key] = skia.Image.fromarray(arr, colorType=skia.ColorType.kRGBA_8888_ColorType)
+    return _TXT[key]
+
+def draw_text_center(cv, img, x, y, a=1.0):
+    p = skia.Paint(); p.setAlphaf(max(0, min(1, a)))
+    cv.drawImage(img, x - img.width()/2, y - img.height()/2, skia.SamplingOptions(skia.FilterMode.kLinear), p)
+
+def icon_money(cv, tv, x, y, a):
+    r = skia.RRect.MakeRectXY(skia.Rect(x-34, y-26, x+34, y+10), 7, 7)
+    cv.drawRRect(r, fill((86, 74, 66), a)); cv.drawRRect(r, stroke((160, 150, 140), a, 2.5))
+    cv.drawLine(x-34, y-12, x+34, y-12, stroke((160, 150, 140), 0.7*a, 2))
+    for j in range(3):
+        t = (tv*0.7 + j/3) % 1
+        coin(cv, x - 16 + j*16, y + 14 + t*30, 6, a*(1 - t), tv, j)
+
+def icon_family(cv, tv, x, y, a):
+    sp = 4 + 3*math.sin(tv*1.5)
+    for side in (-1, 1):
+        p = skia.Path(); ox = x + side*sp
+        p.moveTo(ox, y-34); p.lineTo(ox + side*36, y-8); p.lineTo(ox + side*28, y-8); p.lineTo(ox + side*28, y+28); p.lineTo(ox, y+28); p.close()
+        cv.drawPath(p, fill((60, 58, 68), a)); cv.drawPath(p, stroke((160, 150, 140), a, 2.5))
+    c = skia.Path(); c.moveTo(x, y-34); c.lineTo(x-4, y-14); c.lineTo(x+3, y+2); c.lineTo(x-2, y+28)
+    cv.drawPath(c, stroke((18, 20, 28), a, 3))
+
+def icon_war(cv, tv, x, y, a):
+    fl = 0.6 + 0.4*max(0, math.sin(tv*5.3))**4
+    cv.drawCircle(x, y + 4, 40, glow((230, 110, 50), 0.45*a*fl, 16))
+    for j in range(3):
+        t = (tv*0.3 + j/3) % 1
+        cv.drawCircle(x - 14 + j*14, y - 18 - t*22, 7 + 9*t, glow((110, 106, 110), 0.6*a*(1 - t), 6))
+    for bx, bw, bh in ((-34, 18, 34), (-14, 22, 48), (10, 16, 28), (26, 14, 40)):
+        p = skia.Path(); x0 = x + bx; base = y + 26
+        p.moveTo(x0, base); p.lineTo(x0, base - bh); p.lineTo(x0 + bw*0.5, base - bh + 8); p.lineTo(x0 + bw, base - bh - 3); p.lineTo(x0 + bw, base); p.close()
+        cv.drawPath(p, fill((40, 40, 48), a)); cv.drawPath(p, stroke((150, 142, 135), 0.8*a, 2))
+
+ICONS = dict(money=icon_money, family=icon_family, war=icon_war)
+
+def thought_bubble(cv, tv, x, y, head_x, head_y, a, icon, label=None, pop=1.0, j=0, light=False):
+    """Cloud-shaped thought bubble at (x, y) with trailing dots down to the head; icon inside, optional label above.
+    pop: 0→1 scale-in (or 1→0 to burst). light=True: pale bubble (for dark icons such as 'scribble')."""
+    if a <= 0.01: return
+    s = 0.4 + 0.6*ease(pop); bob = 4*math.sin(tv*1.6 + j)
+    y += bob
+    col, edge = ((206, 210, 218), (120, 126, 140)) if light else ((44, 48, 60), (150, 156, 170))
+    cv.save(); cv.translate(x, y); cv.scale(s, s)
+    puffs = [(-48, 6, 30), (-22, -16, 34), (14, -20, 34), (46, -2, 30), (30, 22, 28), (-8, 24, 30), (-38, 22, 24)]
+    shape = skia.Path()
+    for (dx, dy, r) in puffs:
+        c = skia.Path(); c.addCircle(dx, dy, r)
+        shape = skia.Op(shape, c, skia.PathOp.kUnion_PathOp) or shape
+    cv.drawPath(shape, fill(col, a)); cv.drawPath(shape, stroke(edge, 0.8*a, 3))
+    if icon == 'scribble': icon_scribble(cv, tv, 0, 2, a, seed=j)
+    else: ICONS[icon](cv, tv, 0, 2, a)
+    cv.restore()
+    for k, (u, r) in enumerate(((0.35, 9), (0.62, 6), (0.85, 4))):     # trailing dots to the head
+        px, py = lerp(x, head_x, u), lerp(y + 50*s, head_y - 30, u)
+        cv.drawCircle(px, py, r*s, fill(edge, 0.7*a)); cv.drawCircle(px, py, (r - 1.5)*s, fill(col, 0.95*a))
+    if label: draw_text_center(cv, text_image(label, 30), x, y - 70*s, a*ease(pop))
+
+_SCRIBBLE = {}
+def icon_scribble(cv, tv, x, y, a, seed=0, r=44, col=(26, 28, 36)):
+    """A restless tangle of loops — a crowded, overwhelmed mind. Keeps moving."""
+    if seed not in _SCRIBBLE:
+        rnd = random.Random(seed); pts = []
+        for k in range(10):
+            cx, cy = rnd.uniform(-0.25, 0.25), rnd.uniform(-0.2, 0.2)
+            rx, ry, rot = rnd.uniform(0.4, 0.85), rnd.uniform(0.3, 0.65), rnd.uniform(0, math.pi)
+            a0 = rnd.uniform(0, 6.28)
+            span = rnd.uniform(0.95, 1.2)
+            for m in range(40):
+                th = a0 + m/39*2*math.pi*span
+                ex, ey = rx*math.cos(th), ry*math.sin(th)
+                pts.append((cx + ex*math.cos(rot) - ey*math.sin(rot), cy + ex*math.sin(rot) + ey*math.cos(rot), rnd.random()*6.28))
+        _SCRIBBLE[seed] = pts
+    p = skia.Path(); spin = 0.35*math.sin(tv*1.3 + seed)
+    cs, sn = math.cos(spin), math.sin(spin)
+    q = []
+    for k, (px, py, ph) in enumerate(_SCRIBBLE[seed]):
+        px += 0.035*math.sin(tv*5 + ph); py += 0.035*math.cos(tv*4.3 + ph)      # jitter: never still
+        q.append((x + r*(px*cs - py*sn), y + r*(px*sn + py*cs)))
+    p.moveTo(*q[0])
+    for k in range(1, len(q) - 1):                                              # smooth curve through midpoints
+        mx, my = (q[k][0] + q[k+1][0])/2, (q[k][1] + q[k+1][1])/2
+        p.quadTo(q[k][0], q[k][1], mx, my)
+    cv.drawPath(p, stroke(col, a, 1.8))
+ICONS['scribble'] = icon_scribble

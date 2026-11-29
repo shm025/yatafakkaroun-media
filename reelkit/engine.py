@@ -32,7 +32,9 @@ class Reel:
         self.groups = []
         last_ay = self.a2 or a
         for ay in range(a, last_ay + 1):
-            w = quran.words(s, ay); f = quran.audio(s, ay)
+            w = quran.words(s, ay)
+            custom = getattr(self.scene, 'AUDIO_FILES', {}).get(ay)        # scene may supply its own recitation (audio/SSSAAA.mp3)
+            f = os.path.join(ROOT, custom) if custom else quran.audio(s, ay)
             st, d = timing.word_starts(w, f)
             c0, c1 = 0.0, d
             if self.a2:                                   # ranges: trim silence between ayat (keep a short breath)
@@ -169,8 +171,16 @@ class Reel:
         silent = f'{out_dir}/{tag}_silent.mp4'
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-c', 'copy', silent], check=True)
         out = f'{out_dir}/{tag}.mp4'
-        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', silent, '-i', self.audio, '-filter_complex',
-                        f'[1:a]adelay={int(self.A0*1000)}|{int(self.A0*1000)},apad,afade=t=out:st={self.total-1.2:.2f}:d=1.2[a]',
+        # optional sound effects from the scene: SFX = [(video_seconds, 'sfx/name.wav', gain), ...] — no music, ever
+        sfx = getattr(self.scene, 'SFX', [])
+        inp = ['-i', silent, '-i', self.audio] + sum([['-i', os.path.join(ROOT, f)] for _, f, _ in sfx], [])
+        d0 = int(self.A0*1000)
+        fl = f'[1:a]aresample=44100,aformat=channel_layouts=stereo,adelay={d0}|{d0},apad[v];'
+        for j, (t, _, g) in enumerate(sfx):
+            fl += f'[{j+2}:a]aresample=44100,aformat=channel_layouts=stereo,volume={g},adelay={int(t*1000)}|{int(t*1000)},apad[s{j}];'
+        fl += '[v]' + ''.join(f'[s{j}]' for j in range(len(sfx))) + (f'amix=inputs={len(sfx)+1}:normalize=0,' if sfx else '')
+        fl += f'afade=t=out:st={self.total-1.2:.2f}:d=1.2[a]'
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', *inp, '-filter_complex', fl,
                         '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-shortest',
                         '-movflags', '+faststart', out], check=True)
         cover = f'{out_dir}/{tag}_cover.jpg'

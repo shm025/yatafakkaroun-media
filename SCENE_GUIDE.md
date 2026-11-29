@@ -55,9 +55,14 @@ Comfortable x range 80–1000. Figures are ~300 px tall standing (scale `SC`).
 | Misguidance | `desire_wisp` (hawa) · `flag` (false banner) · `blindfold=` on figures |
 | Fire / light | `fire_pit(cv,tv,edge_x,a,flare)` animated flames in a pit (foreground; pair with `cliff(side=-1)`) · `side_ray(cv,x_floor,a)` slanted ray of light from the upper right |
 | Motion | `run(ph)` sprint cycle |
+| Worries / mind | `thought_bubble(..., 'scribble', light=True)` crowded-mind bubble (moving tangle) · icons `money`/`family`/`war` + `text_image` labels · `worry_money/family/war` vignettes · `dust_storm(calm=(cx,r))` with a still zone |
 | Sins / burden | `burden_stones(cv, J, face, tv, appear, crack, gone)` dark stones on the back that follow any pose (incl. sujood), crack with light and crumble into rising teal |
 
 New props: add them to `kit.py` in the same style (glow pass + solid pass, palette colors), and list them here.
+
+## Custom audio & sound effects
+- A scene can use its own recitation: `AUDIO_FILES = {ayah: 'audio/SSSAAA.mp3'}` (Salim supplies the file; put the reciter's name in the caption).
+- `SFX = [(video_s, 'sfx/x.wav', gain)]` mixes effects (synthesized, in `sfx/`) — never music; keep them under the recitation and mostly in the lead-in.
 
 ## Workflow
 ```bash
@@ -90,6 +95,9 @@ Preview any motion: `python3 tools/motion_preview.py <name>` (add new ones to `M
 - Keep "you" the same size as the other people; distinguish by colour/glow only.
 
 - From kneeling into sujood: KNEEL_REST → KNEEL_UP → SUJOOD (skip the crouch, it would make him stand up first).
+
+- Hands on the head: `ua≈120, fa≈258` (hand over the temple). Larger angles read as horns.
+- Don't give every extra the same gesture — vary the poses (Salim, 48:4).
 
 **Imagery**
 - Fire = real animated flames (`fire_pit`), not a glowing box. Guidance light = a slanted ray (`side_ray`), not a floating capsule/gate.
