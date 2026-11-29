@@ -1,0 +1,311 @@
+"""Animation kit for لعلّهم يتفكّرون reels.
+
+Everything draws onto a skia canvas in a 1080x1920 frame. Time helpers take seconds.
+Figures are glowing stick people; colors come from PALETTE. See SCENE_GUIDE.md for usage.
+"""
+import math, random
+import skia
+
+W, H, FPS = 1080, 1920, 30
+FLOOR = 1400
+
+PALETTE = dict(
+    bg_top=(9, 14, 26), bg_bot=(16, 25, 40), night=(22, 32, 52),
+    teal=(143, 211, 193),        # remembrance / guidance / iman
+    main=(244, 247, 246),        # "you" — the viewer
+    group=(196, 207, 210),       # believers / people
+    heed=(122, 132, 145),        # the heedless
+    gold=(233, 196, 106), gold_d=(176, 132, 52),   # dunya: wealth, adornment
+    cash=(150, 200, 150), cash_d=(70, 110, 80),
+    desire=(240, 160, 110),      # hawa: flickering desire light
+    danger=(196, 92, 84),        # fire / punishment — use sparingly, desaturated
+    text=(238, 242, 240),
+)
+P = PALETTE
+
+# ---------------- helpers ----------------
+def C(rgb, a=1.0): return skia.Color(int(rgb[0]), int(rgb[1]), int(rgb[2]), int(max(0, min(1, a))*255))
+def clamp(v, a=0., b=1.): return max(a, min(b, v))
+def ease(u): u = clamp(u); return u*u*(3-2*u)
+def seg(t, a, b):
+    """0→1 eased as t goes a→b."""
+    return ease((t-a)/(b-a)) if b > a else float(t >= a)
+def window(t, a, b, fade=0.4):
+    """1 inside [a,b] with fades at both ends."""
+    return seg(t, a, a+fade) * (1 - seg(t, b-fade, b))
+def lerp(a, b, u): return a + (b-a)*u
+def glow(col, a, r):
+    p = skia.Paint(AntiAlias=True, Color=C(col, a)); p.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, r)); return p
+def fill(col, a=1.0): return skia.Paint(AntiAlias=True, Color=C(col, a))
+def stroke(col, a, w): return skia.Paint(AntiAlias=True, Color=C(col, a), Style=skia.Paint.kStroke_Style, StrokeWidth=w,
+                                         StrokeJoin=skia.Paint.kRound_Join, StrokeCap=skia.Paint.kRound_Cap)
+
+# ---------------- figure rig ----------------
+L_T, L_TH, L_SH, L_UA, L_FA, HR = 80, 50, 50, 40, 38, 20
+SC = 1.35        # default figure scale (≈300 px tall standing)
+
+# angles: degrees from straight down; positive = toward the direction the figure faces
+STAND      = dict(hip=100, torso=0,  th1=0,  sh1=0,   th2=0,  sh2=0,   ua1=8,   fa1=5,   ua2=-8,  fa2=-3, head=0)
+KNEEL_DUA  = dict(hip=22,  torso=6,  th1=71, sh1=-90, th2=71, sh2=-90, ua1=32,  fa1=150, ua2=28,  fa2=145, head=0)
+KNEEL_REST = dict(hip=22,  torso=4,  th1=71, sh1=-90, th2=71, sh2=-90, ua1=18,  fa1=72,  ua2=14,  fa2=68, head=0)
+HALF       = dict(hip=62,  torso=24, th1=62, sh1=-25, th2=40, sh2=-60, ua1=40,  fa1=70,  ua2=-10, fa2=0, head=0)
+SUJOOD     = dict(hip=48,  torso=112, th1=40, sh1=-90, th2=40, sh2=-90, ua1=150, fa1=90, ua2=150, fa2=90, head=10)
+SIT        = dict(hip=14,  torso=-4, th1=88, sh1=20,  th2=80, sh2=10,  ua1=20,  fa1=60,  ua2=10,  fa2=55, head=0)
+HANDS_UP   = dict(hip=100, torso=-3, th1=0,  sh1=0,   th2=0,  sh2=0,   ua1=118, fa1=150, ua2=104, fa2=138, head=-14)
+REACH      = dict(hip=98,  torso=18, th1=12, sh1=0,   th2=-14, sh2=-8, ua1=95,  fa1=100, ua2=60,  fa2=80, head=0)
+SLUMP      = dict(hip=96,  torso=14, th1=4,  sh1=0,   th2=-4, sh2=0,   ua1=-4,  fa1=-2,  ua2=-10, fa2=-6, head=35)
+KNEEL_SAD  = dict(hip=22,  torso=28, th1=71, sh1=-90, th2=71, sh2=-90, ua1=10,  fa1=20,  ua2=4,   fa2=12, head=40)
+
+def blend(p, q, u): return {k: lerp(p.get(k, 0), q.get(k, 0), u) for k in set(p) | set(q)}
+
+def walk(ph, speed=1.0):
+    """Walk cycle pose; ph = phase in radians (use tv*5.2)."""
+    s = math.sin(ph)
+    return dict(hip=98+2*math.cos(2*ph), torso=5, th1=24*s, sh1=24*s - 28*max(0, math.sin(ph+1.6)),
+                th2=-24*s, sh2=-24*s - 28*max(0, math.sin(ph+1.6+math.pi)),
+                ua1=-20*s, fa1=-20*s+18, ua2=20*s, fa2=20*s+18, head=0)
+
+def beckon(tv):
+    return dict(STAND, ua1=125, fa1=150 + 28*math.sin(tv*7))
+
+def fig_joints(x, pose, face=1, s=SC, y=0.0, tilt=0.0):
+    """Forward kinematics. face=±1 (fractional values squash the figure → 3-D turn). y lifts/drops the figure,
+    tilt rotates the whole figure around its hip (degrees, + = falls forward)."""
+    if abs(face) < 0.08: face = 0.08 if face >= 0 else -0.08
+    def d(a): r = math.radians(a); return (math.sin(r)*face, math.cos(r))
+    def add(p, L, a): v = d(a); return (p[0]+v[0]*L*s, p[1]+v[1]*L*s)
+    t = tilt
+    hip = (x, FLOOR - pose['hip']*s + y)
+    sh = add(hip, L_T, 180-pose['torso']-t)
+    head = add(sh, HR+6, 180-pose['torso']*1.2-pose.get('head', 0)-t)
+    k1 = add(hip, L_TH, pose['th1']+t); f1 = add(k1, L_SH, pose['sh1']+t)
+    k2 = add(hip, L_TH, pose['th2']+t); f2 = add(k2, L_SH, pose['sh2']+t)
+    e1 = add(sh, L_UA, pose['ua1']+t); h1 = add(e1, L_FA, pose['fa1']+t)
+    e2 = add(sh, L_UA, pose['ua2']+t); h2 = add(e2, L_FA, pose['fa2']+t)
+    heart = (lerp(hip[0], sh[0], .72) + 4*face*s, lerp(hip[1], sh[1], .72))
+    return dict(hip=hip, sh=sh, head=head, hands=(h1, h2), heart=heart, s=s,
+                segs=[(hip, sh), (hip, k2), (k2, f2), (sh, e2), (e2, h2), (hip, k1), (k1, f1), (sh, e1), (e1, h1)])
+
+def draw_fig(cv, J, col, a=1.0, glow_r=10, heart=None, heart_a=1.0, width=11, blindfold=None):
+    """heart: 'light' (teal glowing), 'hollow' (dark empty), or None. blindfold: color or None."""
+    if a <= 0.01: return
+    s = J['s']
+    for pass_ in (0, 1):
+        al = a*(0.45 if pass_ == 0 else 1)
+        p = stroke(col, al, width*s*(1.8 if pass_ == 0 else 1))
+        pf = fill(col, al)
+        if pass_ == 0:
+            p.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, glow_r))
+            pf.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, glow_r))
+        path = skia.Path()
+        for (p0, p1) in J['segs']:
+            path.moveTo(*p0); path.lineTo(*p1)
+        cv.drawPath(path, p)
+        cv.drawCircle(J['head'][0], J['head'][1], HR*s*(1.15 if pass_ == 0 else 1), pf)
+    if blindfold:
+        hx, hy = J['head']
+        cv.drawRect(skia.Rect(hx-HR*s*1.05, hy-HR*s*0.32, hx+HR*s*1.05, hy+HR*s*0.12), fill(blindfold, a))
+    hx, hy = J['heart']
+    if heart == 'light':
+        cv.drawCircle(hx, hy, (7+5*heart_a)*s, glow(P['teal'], a*heart_a*0.8, 9*heart_a+3))
+        cv.drawCircle(hx, hy, 5*s, fill((235, 250, 245), a*heart_a))
+    elif heart == 'hollow':
+        cv.drawCircle(hx, hy, 7*s, fill((20, 26, 36), a))
+        cv.drawCircle(hx, hy, 7*s, stroke((70, 78, 90), a, 2))
+
+def figure(cv, x, pose, face=1, col=None, a=1.0, s=SC, y=0.0, tilt=0.0, heart=None, heart_a=1.0, blindfold=None, width=11, glow_r=10):
+    """One-call convenience: pose → joints → draw. Returns joints."""
+    J = fig_joints(x, pose, face, s, y, tilt)
+    draw_fig(cv, J, col or P['main'], a, glow_r, heart, heart_a, width, blindfold)
+    return J
+
+def dissolve(cv, J, q, col=None, seed=3):
+    """Break a figure into drifting particles; q: 0 (whole) → 1 (gone)."""
+    rnd = random.Random(seed); col = col or P['heed']
+    for (p0, p1) in J['segs'] + [(J['head'], J['head'])]:
+        for k in range(9):
+            u = k/8; px = lerp(p0[0], p1[0], u); py = lerp(p0[1], p1[1], u)
+            vx, vy = rnd.uniform(-50, 90), rnd.uniform(-160, 10)
+            a = 0.9*(1 - q)**1.4
+            cv.drawCircle(px + vx*q*1.6, py + vy*q*1.6 + 60*q*q, 5.5*(1-q*0.7), fill(col, a))
+
+def walk_x(t, t0, t1, x0, x1):
+    """Position for a walk from x0 (at t0) to x1 (at t1); clamps outside."""
+    return lerp(x0, x1, clamp((t-t0)/(t1-t0)))
+
+# ---------------- environment ----------------
+_rnd = random.Random(7)
+STARS = [(_rnd.uniform(0, 1), _rnd.uniform(0, 1), _rnd.uniform(0, 6.28)) for _ in range(70)]
+
+def sky(cv, horizon=None):
+    hz = horizon or P['night']
+    cv.drawRect(skia.Rect(0, 0, W, FLOOR), skia.Paint(Shader=skia.GradientShader.MakeLinear(
+        [(0, 0), (0, FLOOR)], [C(P['bg_top']), C(P['bg_bot']), C(hz)], [0, .55, 1])))
+    cv.drawRect(skia.Rect(0, FLOOR, W, H), skia.Paint(Shader=skia.GradientShader.MakeLinear(
+        [(0, FLOOR), (0, H)], [C(hz), C((6, 9, 16))])))
+
+def stars(cv, tv, a=1.0):
+    for (u, v, ph) in STARS[:40]:
+        cv.drawCircle(u*W, 120 + v*1040, 1.4, fill((220, 230, 240), a*0.6*(0.25 + 0.2*math.sin(tv*1.3 + ph))))
+
+def floor_line(cv, x0=0, x1=W):
+    cv.drawLine(x0, FLOOR+1, x1, FLOOR+1, skia.Paint(AntiAlias=True, StrokeWidth=2, Shader=skia.GradientShader.MakeLinear(
+        [(x0, 0), (x1, 0)], [C(P['teal'], 0), C(P['teal'], .35), C(P['teal'], 0)])))
+
+def day_cycle_horizon(u):
+    """u 0→1: dawn → day → dusk → night horizon colour (for 'morning and evening')."""
+    dawn, day, dusk, night = (70, 52, 60), (38, 58, 78), (62, 46, 84), P['night']
+    if u < .33: return [lerp(a, b, u/.33) for a, b in zip(dawn, day)]
+    if u < .75: return [lerp(a, b, (u-.33)/.42) for a, b in zip(day, dusk)]
+    return [lerp(a, b, clamp((u-.75)/.25)) for a, b in zip(dusk, night)]
+
+def sun(cv, u, a=1.0):
+    """Sun on an arc, u 0 (rise, left) → 1 (set, right)."""
+    sx = lerp(110, 970, u); sy = 1360 - math.sin(u*math.pi)*330
+    cv.drawCircle(sx, sy, 70, glow((255, 226, 190), 0.35*a, 40))
+    cv.drawCircle(sx, sy, 34, fill((255, 240, 220), 0.85*a))
+
+def moon(cv, x=150, y=1080, a=1.0, horizon=None):
+    cv.drawCircle(x, y, 28, fill((225, 232, 238), 0.55*a))
+    cv.drawCircle(x+13, y-8, 26, fill(horizon or P['night'], a))
+
+# ---------------- light / guidance ----------------
+def rising_light(cv, tv, x0, x1, amount=1.0, base_y=1290, col=None):
+    """Teal particles rising from a group (du'a, dhikr, sincerity)."""
+    col = col or P['teal']
+    for i, (u, v, ph) in enumerate(STARS):
+        life = ((tv*0.22 + u) % 1.0)
+        px = lerp(x0, x1, (i*0.618) % 1) + 14*math.sin(tv + ph)
+        py = base_y - life*560
+        p = fill(col, math.sin(life*math.pi)*(0.25 + 0.9*amount)*0.55)
+        p.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, 3))
+        cv.drawCircle(px, py, 2.2 + 0.75*((i*7) % 3), p)
+
+def aura(cv, x0, x1, amount=1.0, col=None, y0=1080, y1=1460):
+    cv.drawOval(skia.Rect(x0, y0, x1, y1), glow(col or P['teal'], 0.18*amount, 90))
+
+def light_orb(cv, x, y, a=1.0, r=16, col=None, tv=0):
+    """A calm guiding light (هدى / نور)."""
+    col = col or P['teal']; pr = 1 + 0.08*math.sin(tv*2)
+    cv.drawCircle(x, y, r*3*pr, glow(col, 0.35*a, r*2))
+    cv.drawCircle(x, y, r*pr, fill((235, 250, 245), 0.95*a))
+
+def light_beam(cv, x, a=1.0, w=180, col=None):
+    """Soft vertical beam from the sky onto the floor at x (mercy, guidance)."""
+    col = col or P['teal']
+    pth = skia.Path(); pth.moveTo(x-w*0.25, 0); pth.lineTo(x+w*0.25, 0); pth.lineTo(x+w/2, FLOOR); pth.lineTo(x-w/2, FLOOR); pth.close()
+    cv.drawPath(pth, skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear([(0, 0), (0, FLOOR)], [C(col, 0), C(col, 0.22*a)])))
+    cv.drawOval(skia.Rect(x-w*0.6, FLOOR-14, x+w*0.6, FLOOR+14), glow(col, 0.5*a, 20))
+
+def light_gate(cv, x, a=1.0, w=150, h=330, col=None, tv=0):
+    """An arched doorway of light standing on the floor (Jannah, repentance, a way out)."""
+    col = col or P['teal']
+    r = skia.RRect.MakeRectXY(skia.Rect(x-w/2, FLOOR-h, x+w/2, FLOOR), w/2, w/2)
+    cv.drawRRect(r, glow(col, 0.45*a*(0.9+0.1*math.sin(tv*2)), 40))
+    cv.drawRRect(r, fill((225, 245, 238), 0.85*a))
+    cv.drawRRect(r, stroke(col, a, 4))
+
+def path_light(cv, x0, x1, a=1.0, col=None):
+    """Glowing straight path along the floor (الصراط المستقيم)."""
+    col = col or P['teal']
+    cv.drawRect(skia.Rect(x0, FLOOR-3, x1, FLOOR+6), glow(col, 0.6*a, 10))
+    cv.drawLine(x0, FLOOR+1, x1, FLOOR+1, stroke((230, 250, 245), 0.9*a, 3))
+
+def cliff(cv, edge_x, side=1, a=1.0):
+    """Floor ends at edge_x (side=1: abyss to the right). Draw before figures."""
+    x0, x1 = (edge_x, W) if side > 0 else (0, edge_x)
+    cv.drawRect(skia.Rect(x0, FLOOR-2, x1, H), fill((4, 6, 10), a))
+    cv.drawRect(skia.Rect(x0, FLOOR, x1, H), skia.Paint(Shader=skia.GradientShader.MakeLinear(
+        [(0, FLOOR), (0, H)], [C((2, 3, 6), a), C((0, 0, 0), a)])))
+    cv.drawLine(edge_x, FLOOR, edge_x, FLOOR+80, stroke(P['group'], 0.25*a, 2))
+
+def rain(cv, tv, a=1.0, x0=0, x1=W, col=(170, 190, 210), n=90):
+    for i in range(n):
+        u = (i*0.6180339) % 1
+        y = ((tv*900 + i*137) % (FLOOR+200)) - 200
+        x = lerp(x0, x1, u)
+        cv.drawLine(x, y, x-6, y+30, stroke(col, 0.35*a, 2))
+
+def dark_cloud(cv, x, y, a=1.0, w=360, tv=0):
+    for i, (dx, dy, r) in enumerate([(-0.3, 0, .22), (0, -0.12, .28), (0.3, 0, .22), (0.12, 0.08, .2), (-0.12, 0.08, .2)]):
+        cv.drawCircle(x+dx*w + 6*math.sin(tv*0.7+i), y+dy*w, r*w, glow((40, 46, 58), 0.9*a, 18))
+
+# ---------------- dunya (worldly adornment) ----------------
+def gold_bar(cv, x, y, w, a):
+    h = w*0.32; t = w*0.16
+    p = skia.Path(); p.moveTo(x-w/2, y); p.lineTo(x+w/2, y); p.lineTo(x+w/2-t, y-h); p.lineTo(x-w/2+t, y-h); p.close()
+    cv.drawPath(p, glow(P['gold'], .35*a, 12)); cv.drawPath(p, fill(P['gold'], .95*a))
+    top = skia.Path(); top.moveTo(x-w/2+t, y-h); top.lineTo(x+w/2-t, y-h); top.lineTo(x+w/2-t*1.6, y-h*1.25); top.lineTo(x-w/2+t*1.6, y-h*1.25); top.close()
+    cv.drawPath(top, fill((250, 222, 150), .95*a)); cv.drawPath(p, stroke(P['gold_d'], .9*a, 1.5))
+
+_DOLLAR = skia.Font(skia.Typeface('DejaVu Sans'), 16)
+def banknote(cv, x, y, ang, a, w=96):
+    h = w*0.46
+    cv.save(); cv.translate(x, y); cv.rotate(ang)
+    r = skia.Rect(-w/2, -h/2, w/2, h/2)
+    cv.drawRoundRect(r, 4, 4, glow(P['cash'], .3*a, 10)); cv.drawRoundRect(r, 4, 4, fill(P['cash'], .92*a))
+    cv.drawRoundRect(skia.Rect(-w/2+5, -h/2+5, w/2-5, h/2-5), 3, 3, stroke(P['cash_d'], .8*a, 1.6))
+    cv.drawCircle(0, 0, h*0.27, stroke(P['cash_d'], .85*a, 2))
+    _DOLLAR.setSize(h*0.36); _DOLLAR.setEmbolden(True)
+    cv.drawSimpleText('$', -h*0.1, h*0.13, _DOLLAR, fill(P['cash_d'], .9*a))
+    cv.restore()
+
+def coin(cv, x, y, r, a, tv, j=0):
+    sq = abs(math.cos(tv*1.8 + j))*0.8 + 0.2
+    rect = skia.Rect(x - r*sq, y - r, x + r*sq, y + r)
+    cv.drawOval(rect, glow(P['gold'], .4*a, 10)); cv.drawOval(rect, fill(P['gold'], .95*a))
+    cv.drawOval(skia.Rect(x - r*sq*.68, y - r*.68, x + r*sq*.68, y + r*.68), stroke(P['gold_d'], .8*a, 2))
+
+def car(cv, x, a, y=FLOOR-2):
+    p = skia.Path()
+    p.moveTo(x-125, y-16); p.lineTo(x-128, y-38); p.cubicTo(x-120, y-50, x-90, y-52, x-62, y-54)
+    p.cubicTo(x-40, y-80, x-5, y-88, x+30, y-84); p.cubicTo(x+55, y-80, x+75, y-62, x+92, y-54)
+    p.cubicTo(x+115, y-50, x+128, y-42, x+130, y-28); p.lineTo(x+128, y-16); p.close()
+    cv.drawPath(p, glow(P['gold'], .3*a, 16)); cv.drawPath(p, fill((60, 50, 30), .55*a)); cv.drawPath(p, stroke(P['gold'], .95*a, 3.5))
+    w = skia.Path(); w.moveTo(x-48, y-56); w.cubicTo(x-30, y-76, x-2, y-80, x+22, y-78); w.lineTo(x+60, y-56); w.close()
+    cv.drawPath(w, fill((200, 220, 230), .35*a)); cv.drawPath(w, stroke(P['gold'], .7*a, 2))
+    for wx in (x-78, x+80):
+        cv.drawCircle(wx, y-16, 18, fill((20, 20, 24), a)); cv.drawCircle(wx, y-16, 18, stroke(P['gold'], a, 3.5))
+        cv.drawCircle(wx, y-16, 7, fill(P['gold'], .9*a))
+    cv.drawCircle(x+124, y-36, 5, fill((255, 245, 210), a)); cv.drawCircle(x+124, y-36, 14, glow((255, 240, 200), .5*a, 8))
+
+def sparkles(cv, tv, a, x0, x1, y0, y1, n=9):
+    for j in range(n):
+        tw = max(0, math.sin(tv*3 + j*2.1))**8
+        if tw > .05:
+            sx, sy = x0 + (j*97) % max(1, (x1-x0)), y0 + (j*131) % max(1, (y1-y0))
+            sp = stroke((255, 250, 230), tw*a, 2)
+            cv.drawLine(sx-10, sy, sx+10, sy, sp); cv.drawLine(sx, sy-10, sx, sy+10, sp)
+
+def dunya_pile(cv, tv, a, cx=945, pull=0.0, car_on=True):
+    """Gold bars + floating cash + spinning coins (+ car). cx ≈ centre x (needs ~260 px). pull 0→1 leans toward the left."""
+    if a <= 0.01: return
+    dx = -18*pull
+    if car_on: car(cv, cx + dx*0.5, a)
+    by = 1215 + 8*math.sin(tv*1.3)
+    for (ox, oy, w) in [(-40, 0, 84), (44, 0, 84), (2, -28, 84)]:
+        gold_bar(cv, cx - 10 + ox + dx, by + oy, w, a)
+    for j, (bx, bj, ang) in enumerate([(-85, 1040, -12), (20, 1000, 8), (60, 1110, -4)]):
+        banknote(cv, cx + bx + dx + 6*math.sin(tv*1.1 + j), bj + 12*math.sin(tv*1.4 + j*2), ang + 6*math.sin(tv*0.9 + j), a)
+    for j, (ox, cy, r) in enumerate([(-50, 935, 17), (85, 960, 14), (-95, 1150, 13), (105, 1190, 15)]):
+        coin(cv, cx + ox + dx, cy + 10*math.sin(tv*1.6 + j), r, a, tv, j)
+    sparkles(cv, tv, a*(1 + 0.5*pull), cx-115, cx+125, 920, 1340)
+
+def desire_wisp(cv, x, y, a, tv):
+    """Flickering warm light that someone chases (هوى)."""
+    fl = 0.7 + 0.3*math.sin(tv*23)*math.sin(tv*7)
+    cv.drawCircle(x, y, 26, glow(P['desire'], 0.55*a*fl, 16))
+    cv.drawCircle(x, y, 7, fill((255, 215, 185), a*fl))
+
+def flag(cv, x, a, tv, col=None, h=260):
+    """A banner on a pole (false leader / misguidance being followed)."""
+    col = col or P['gold']
+    cv.drawLine(x, FLOOR-h-40, x, FLOOR-110, stroke(P['group'], 0.8*a, 5))
+    p = skia.Path(); top = FLOOR-h-40
+    p.moveTo(x, top)
+    for i in range(1, 9):
+        u = i/8; p.lineTo(x + 110*u, top + 8*math.sin(tv*4 + u*5) + 0)
+    for i in range(8, -1, -1):
+        u = i/8; p.lineTo(x + 110*u, top + 60 + 8*math.sin(tv*4 + u*5))
+    p.close()
+    cv.drawPath(p, glow(col, .35*a, 10)); cv.drawPath(p, fill(col, .9*a))

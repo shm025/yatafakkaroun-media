@@ -1,0 +1,157 @@
+"""Reel engine: verse text + audio + scene module → 1080x1920 MP4 + cover JPG."""
+import importlib.util, json, os, subprocess, types, numpy as np, skia
+from multiprocessing import Pool
+from PIL import Image, ImageDraw, ImageFont
+from . import quran, timing, kit
+from .kit import W, H, FPS, FLOOR, P, seg
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FONTS = os.path.join(ROOT, 'fonts')
+BRAND = dict(name='لعلّهم يتفكّرون', handle='@yatafakkaroun_', cta='شاركها مع من تحب')
+A0, TAIL = 0.6, 3.6   # defaults; a scene may set LEAD_IN / TAIL
+
+def _font(name, size): return ImageFont.truetype(os.path.join(FONTS, name), size, layout_engine=ImageFont.Layout.RAQM)
+
+def _mask(s, font, xy, anchor, direction='rtl'):
+    im = Image.new('L', (W, H), 0)
+    ImageDraw.Draw(im).text(xy, s, font=font, fill=255, anchor=anchor, direction=direction, language='ar' if direction == 'rtl' else 'en')
+    return np.asarray(im, np.float32)/255.
+
+def load_scene(s, a):
+    path = os.path.join(ROOT, 'scenes', f'{s:03d}{a:03d}.py')
+    spec = importlib.util.spec_from_file_location(f'scene_{s}_{a}', path)
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    return m
+
+class Reel:
+    def __init__(self, s, a):
+        self.s, self.a = s, a
+        self.scene = load_scene(s, a)
+        self.words = quran.words(s, a)
+        self.audio = quran.audio(s, a)
+        starts, self.dur = timing.word_starts(self.words, self.audio)
+        for i, t in getattr(self.scene, 'TIMING_OVERRIDES', {}).items(): starts[i] = t
+        self.T = starts
+        self.A0 = getattr(self.scene, 'LEAD_IN', 1.6 if self.dur < 8 else 0.6)
+        self.tail = getattr(self.scene, 'TAIL', TAIL)
+        self.total = self.A0 + self.dur + self.tail
+        self._layout()
+
+    # ---------- text ----------
+    def _layout(self):
+        top, bottom, maxw = 150, 900, 920
+        for size in (96, 88, 80, 76, 72, 68, 64, 60, 56, 52, 48, 44, 40, 36):
+            f = _font('AmiriQuran-Regular.ttf', size); lh = int(size*1.93)
+            wl = lambda ids: f.getlength(' '.join(self.words[j] for j in ids), direction='rtl', language='ar')
+            lines, cur = [], []
+            for i in range(len(self.words)):
+                if cur and wl(cur+[i]) > maxw: lines.append(cur); cur = []
+                cur.append(i)
+            lines.append(cur)
+            if top + lh*len(lines) <= bottom: break
+        center = len(lines) <= 2
+        self.lines = []
+        for li, ids in enumerate(lines):
+            y = top + lh*li + (200 if center else 0)
+            full = wl(ids)
+            xr = W/2 + full/2 if center else 1000
+            m = _mask(' '.join(self.words[j] for j in ids), f, (xr, y), 'ra')
+            y0, y1 = max(0, int(y - lh*0.5)), min(H, int(y + lh*1.2))
+            prefix = [0.0] + [wl(ids[:k]) for k in range(1, len(ids)+1)]
+            self.lines.append(dict(ids=ids, xr=xr, y0=y0, y1=y1, band=m[y0:y1], prefix=prefix))
+        self.text_bottom = top + lh*len(lines) + (200 if center else 0)
+        ui, uis = _font('Tajawal-Medium.ttf', 40), _font('Tajawal-Medium.ttf', 32)
+        self.m_label = _mask(quran.label(self.s, self.a), uis, (W//2, self.text_bottom + 44), 'ma')
+        self.m_cta = _mask(BRAND['cta'], ui, (W//2, 1700), 'ma')
+        self.m_name = np.maximum(_mask(BRAND['name'], uis, (W//2, 1785), 'ma'),
+                                 0.8*_mask(BRAND['handle'], _font('Tajawal-Medium.ttf', 26), (W//2, 1830), 'ma', 'ltr'))
+        self.xs = np.arange(W, dtype=np.float32)
+
+    def _verse_mask(self, ta, fr):
+        for L in self.lines:
+            shown = [j for j in L['ids'] if ta >= self.T[j]]
+            k = len(shown)
+            if not k: continue
+            a = min(1.0, (ta - self.T[L['ids'][k-1]])/0.3)
+            x_done = L['xr'] - L['prefix'][k-1] + 6
+            x_new = L['xr'] - L['prefix'][k] - 6
+            col = np.where(self.xs >= x_done, 1.0, np.where(self.xs >= x_new, a, 0.0)).astype(np.float32)
+            mm = (L['band'] * col[None, :])[..., None]
+            sl = fr[L['y0']:L['y1']]
+            fr[L['y0']:L['y1']] = sl*(1-mm) + np.array(P['text'], np.float32)*mm
+        return fr
+
+    # ---------- frame ----------
+    _vig = None
+    def frame(self, tv):
+        ta = tv - self.A0
+        k = types.SimpleNamespace(ta=ta, tv=tv, T=self.T, END=self.dur, words=self.words)
+        surf = skia.Surface(W, H); cv = surf.getCanvas()
+        if hasattr(self.scene, 'background'): self.scene.background(cv, k)
+        else:
+            kit.sky(cv); kit.stars(cv, tv); kit.floor_line(cv)
+        act = skia.Surface(W, H); ac = act.getCanvas(); ac.clear(skia.ColorTRANSPARENT)
+        self.scene.actors(ac, k)
+        img = act.makeImageSnapshot()
+        cv.save(); cv.clipRect(skia.Rect(0, FLOOR, W, H)); cv.translate(0, 2*FLOOR); cv.scale(1, -1)
+        rp = skia.Paint(); rp.setAlphaf(0.22); rp.setImageFilter(skia.ImageFilters.Blur(2, 3))
+        cv.drawImage(img, 0, 0, skia.SamplingOptions(), rp); cv.restore()
+        cv.drawRect(skia.Rect(0, FLOOR, W, H), skia.Paint(Shader=skia.GradientShader.MakeLinear(
+            [(0, FLOOR), (0, FLOOR+260)], [kit.C((6, 9, 16), 0), kit.C((6, 9, 16), 1)])))
+        cv.drawImage(img, 0, 0)
+        if hasattr(self.scene, 'foreground'): self.scene.foreground(cv, k)
+        fr = surf.makeImageSnapshot().toarray()[..., :3][..., ::-1].astype(np.float32)
+        if Reel._vig is None:
+            yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+            d = np.sqrt(((xx-W/2)/(W*0.75))**2 + ((yy-H*0.55)/(H*0.65))**2)
+            Reel._vig = np.clip(1 - 0.55*np.clip(d-0.45, 0, 1)**1.5, 0, 1)[..., None]
+        fr *= Reel._vig
+        fr = self._verse_mask(ta, fr)
+        for mask, col, a in ((self.m_label, P['teal'], seg(ta, self.dur+0.1, self.dur+0.7)),
+                             (self.m_cta, P['text'], 0.92*seg(ta, self.dur+0.5, self.dur+1.1)),
+                             (self.m_name, P['teal'], 0.45*seg(tv, 0.3, 1.3))):
+            if a > 0:
+                mm = (mask*a)[..., None]; fr = fr*(1-mm) + np.array(col, np.float32)*mm
+        f = seg(tv, 0, 0.5) * (1 - seg(tv, self.total-0.6, self.total))
+        return np.clip(fr*f, 0, 255).astype(np.uint8)
+
+    # ---------- outputs ----------
+    def still(self, tv, path): Image.fromarray(self.frame(tv)).save(path)
+
+    def contact_sheet(self, times, path, w=300):
+        ims = [Image.fromarray(self.frame(t)).resize((w, int(w*H/W))) for t in times]
+        S = Image.new('RGB', (w*len(ims), ims[0].height))
+        for i, im in enumerate(ims): S.paste(im, (i*w, 0))
+        S.save(path)
+
+    def render(self, out_dir, workers=2):
+        os.makedirs(out_dir, exist_ok=True)
+        tag = f'{self.s:03d}{self.a:03d}'
+        n = int(self.total*FPS); parts = []
+        chunks = [(i*n//workers, (i+1)*n//workers, f'{out_dir}/{tag}_part{i}.mp4') for i in range(workers)]
+        with Pool(workers) as pool:
+            pool.starmap(_render_chunk, [(self.s, self.a, a, b, p) for a, b, p in chunks])
+        lst = f'{out_dir}/{tag}_parts.txt'
+        open(lst, 'w').write(''.join(f"file '{os.path.abspath(p)}'\n" for *_, p in chunks))
+        silent = f'{out_dir}/{tag}_silent.mp4'
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-c', 'copy', silent], check=True)
+        out = f'{out_dir}/{tag}.mp4'
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', silent, '-i', self.audio, '-filter_complex',
+                        f'[1:a]adelay={int(self.A0*1000)}|{int(self.A0*1000)},apad,afade=t=out:st={self.total-1.2:.2f}:d=1.2[a]',
+                        '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-shortest',
+                        '-movflags', '+faststart', out], check=True)
+        cover = f'{out_dir}/{tag}_cover.jpg'
+        Image.fromarray(self.frame(self.total-1.6)).save(cover, quality=92)
+        for *_, p in chunks: os.remove(p)
+        os.remove(lst); os.remove(silent)
+        json.dump(dict(verse=f'{self.s}:{self.a}', words=self.words, starts=self.T, audio_dur=self.dur, total=self.total),
+                  open(f'{out_dir}/{tag}_timing.json', 'w'), ensure_ascii=False, indent=1)
+        return out, cover
+
+_cache = {}
+def _render_chunk(s, a, f0, f1, path):
+    r = _cache.get((s, a)) or Reel(s, a); _cache[(s, a)] = r
+    p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
+                          '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', path], stdin=subprocess.PIPE)
+    for i in range(f0, f1): p.stdin.write(r.frame(i/FPS).tobytes())
+    p.stdin.close(); p.wait()
