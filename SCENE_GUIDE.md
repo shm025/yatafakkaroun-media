@@ -55,6 +55,7 @@ Comfortable x range 80–1000. Figures are ~300 px tall standing (scale `SC`).
 | Misguidance | `desire_wisp` (hawa) · `flag` (false banner) · `blindfold=` on figures |
 | Fire / light | `fire_pit(cv,tv,edge_x,a,flare)` animated flames in a pit (foreground; pair with `cliff(side=-1)`) · `side_ray(cv,x_floor,a)` slanted ray of light from the upper right |
 | Motion | `run(ph)` sprint cycle |
+| Sins / burden | `burden_stones(cv, J, face, tv, appear, crack, gone)` dark stones on the back that follow any pose (incl. sujood), crack with light and crumble into rising teal |
 
 New props: add them to `kit.py` in the same style (glow pass + solid pass, palette colors), and list them here.
 
@@ -87,6 +88,8 @@ Preview any motion: `python3 tools/motion_preview.py <name>` (add new ones to `M
 
 - Walk/run phase must come from distance travelled (walk ≈ 0.036 rad/px, run ≈ 0.022 rad/px at scale 0.82·SC), not time — otherwise feet slide and it looks jittery.
 - Keep "you" the same size as the other people; distinguish by colour/glow only.
+
+- From kneeling into sujood: KNEEL_REST → KNEEL_UP → SUJOOD (skip the crouch, it would make him stand up first).
 
 **Imagery**
 - Fire = real animated flames (`fire_pit`), not a glowing box. Guidance light = a slanted ray (`side_ray`), not a floating capsule/gate.

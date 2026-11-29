@@ -418,3 +418,49 @@ def run(ph):
     return dict(hip=94 + 4*math.cos(2*ph), torso=16, th1=42*s, sh1=42*s - 55*max(0, math.sin(ph + 1.4)),
                 th2=-42*s, sh2=-42*s - 55*max(0, math.sin(ph + 1.4 + math.pi)),
                 ua1=-45*s + 10, fa1=-45*s + 85, ua2=45*s + 10, fa2=45*s + 85, head=-6)
+
+# (u along torso hip→shoulder, distance out from the back, radius) — unscaled
+BURDEN = [(0.22, 24, 14), (0.55, 24, 15), (0.86, 22, 12), (0.38, 47, 13), (0.72, 46, 13), (0.12, 47, 11),
+          (0.55, 67, 12), (0.28, 69, 10), (0.84, 65, 10), (0.44, 88, 10), (0.68, 86, 10), (0.2, 89, 9)]
+STONE = (50, 54, 64)
+
+def _stone_path(x, y, r, seed):
+    rnd = random.Random(seed); p = skia.Path()
+    for k in range(8):
+        ang = k/8*2*math.pi + rnd.uniform(-0.2, 0.2); rr = r*rnd.uniform(0.78, 1.1)
+        (p.moveTo if k == 0 else p.lineTo)(x + math.cos(ang)*rr, y + math.sin(ang)*rr*0.85)
+    p.close(); return p
+
+def burden_stones(cv, J, face, tv, appear, crack=None, gone=None):
+    """Dark stones (sins) stacked on a figure's back; they follow its torso into any pose (incl. sujood).
+    appear[i]: 0→1 (falls in from above and lands); crack[i]: 0→1 teal cracks; gone[i]: 0→1 crumbles into rising teal light."""
+    hip, sh, s = J['hip'], J['sh'], J['s']
+    dx, dy = sh[0]-hip[0], sh[1]-hip[1]; L = math.hypot(dx, dy) or 1; tx, ty = dx/L, dy/L
+    nx, ny = (ty*face, -tx*face) if face else (ty, -tx)
+    for i, (u, out, r) in enumerate(BURDEN):
+        ap = appear[i] if i < len(appear) else 0
+        if ap <= 0: continue
+        g = gone[i] if gone else 0
+        x = hip[0] + tx*u*L + nx*out*s; y = hip[1] + ty*u*L + ny*out*s
+        y -= (1 - ease(ap))*520
+        rs = r*s
+        if g < 1:
+            a = (1 - g)**1.3 * min(1, ap*3)
+            cv.drawPath(_stone_path(x, y + 3, rs*1.05, i), fill((10, 12, 18), 0.5*a))
+            cv.drawPath(_stone_path(x, y, rs, i), fill(STONE, a))
+            cv.drawPath(_stone_path(x, y, rs, i), stroke((84, 90, 104), a, 2))
+            c = crack[i] if crack else 0
+            if c > 0:
+                rnd = random.Random(100 + i); pth = skia.Path(); pth.moveTo(x, y)
+                for k in range(3):
+                    pth.lineTo(x + rnd.uniform(-rs, rs)*0.8*c, y + rnd.uniform(-rs, rs)*0.8*c)
+                    pth.moveTo(x, y)
+                cv.drawPath(pth, glow(P['teal'], 0.8*c*(1 - g), 4))
+                cv.drawPath(pth, stroke((225, 250, 242), 0.9*c*(1 - g), 1.6))
+        if g > 0:
+            rnd = random.Random(200 + i)
+            for k in range(10):
+                vx, vy = rnd.uniform(-40, 40), rnd.uniform(-260, -120)
+                px, py = x + vx*g + 10*math.sin(tv*2 + k), y + vy*g
+                p = fill(P['teal'], 0.9*math.sin(min(1, g*1.1)*math.pi)); p.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, 2))
+                cv.drawCircle(px, py, 3.2*(1 - 0.5*g), p)
