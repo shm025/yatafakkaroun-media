@@ -89,7 +89,7 @@ class Reel:
             full = wl(ids)
             xr = W/2 + full/2 if center else 1000
             m = _mask(' '.join(self.words[j] for j in ids), f, (xr, y), 'ra')
-            y0, y1 = max(0, int(y - lh*0.5)), min(H, int(y + lh*1.2))
+            y0, y1 = max(0, int(y - size*0.6)), min(H, int(y + size*3.0))   # glyphs reach ~2.45×size below the anchor
             prefix = [0.0] + [wl(ids[:k]) for k in range(1, len(ids)+1)]
             self.lines.append(dict(ids=ids, xr=xr, y0=y0, y1=y1, band=m[y0:y1], prefix=prefix))
         self.text_bottom = top + lh*len(lines) + (max(0, 200 - 60*(len(lines)-2)) if center else 0)
