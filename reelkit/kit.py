@@ -155,6 +155,16 @@ def from_sujood(t, t0, dur=1.8, end=None):
     p = blend(p, CROUCH, seg(t, t0 + dur*0.5, t0 + dur*0.75))
     return blend(p, end, seg(t, t0 + dur*0.72, t0 + dur))
 
+def sujood_motion(t, t_down, t_up, down=1.8, up=1.6, start=None, end=None):
+    """APPROVED sujood (Salim, Nov 2026) — use this for any prostration.
+    start pose (default STAND) → slow descent (crouch → upright kneel → sujood) from t_down → hold →
+    from t_up rise straight into kneeling du'a with hands raised (end=None), or on to `end` (e.g. STAND).
+    Keep the hold ≥ 1.5 s: t_up - (t_down + down) >= 1.5."""
+    start = start or STAND
+    if t < t_down: return start
+    if t < t_up: return to_sujood(t, t_down, down, start)
+    return from_sujood(t, t_up, up, end)
+
 def walk_x(t, t0, t1, x0, x1):
     """Position for a walk from x0 (at t0) to x1 (at t1); clamps outside."""
     return lerp(x0, x1, clamp((t-t0)/(t1-t0)))

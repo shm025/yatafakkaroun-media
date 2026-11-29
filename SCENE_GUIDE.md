@@ -64,3 +64,34 @@ python3 make_reel.py render S:A          # → out/SSSAAA.mp4 + cover
 python3 make_reel.py stage  S:A          # → reels/ + public URLs (after approval only)
 python3 make_reel.py log    S:A MEDIA_ID PERMALINK
 ```
+
+## Saved motions (approved — reuse, don't reinvent)
+| Motion | Call | Reference |
+|---|---|---|
+| **Sujood** (approved by Salim, Nov 2026) | `sujood_motion(t, t_down, t_up)` → pose. Ends in kneeling du'a with hands raised; `end=STAND` to stand instead | `motions/sujood.mp4`, `motions/sujood_sheet.png` |
+| Walk | `walk(tv*5.2)` + `walk_x(...)` | scenes/018028.py |
+| Turn | animate `face` -1 → 1 | scenes/018028.py |
+Preview any motion: `python3 tools/motion_preview.py <name>` (add new ones to `MOTIONS` there).
+
+## Lessons learned — do NOT repeat these mistakes
+**Poses & motion**
+- Sujood: palms on the floor by the head, **elbows raised back off the ground**, nothing in front of the face, hips highest, forehead on the floor.
+  Arms slightly thinner (`arm_w=0.75`). Always use `sujood_motion` / `to_sujood` / `from_sujood` — never snap, never rush.
+  Hold sujood ≥ 1.5 s.
+- Going down from / up to standing must pass through `CROUCH` (knees forward). Blending STAND ↔ kneeling directly makes the leg flick backwards.
+- Ending a scene in worship: rise from sujood straight into **kneeling du'a with hands raised** (like the profile picture) — not standing.
+- Repeated ayat (e.g. 94:5–6): don't play the same beat twice (down–up–down–up). Build **one long continuous** arc across both.
+- Any new pose key must have a default in `POSE_DEFAULTS` (otherwise `blend` fades it from 0 — e.g. arms vanished).
+
+**Imagery**
+- Dunya / زينة = concrete things people chase: gold bars, cash, coins, a car (`dunya_pile`) — not abstract sparkles.
+
+**Text**
+- Ranges: one ayah per line, centred, with ۝ markers. Silence between ayat is trimmed automatically.
+- Letter tails/kasras must never be clipped: after any text-layout change, zoom on the bottom of the text lines in a still.
+
+**Rendering & QA (before sending any video)**
+1. `sheet` stills while designing; zoom (crop) on figures at key poses and on the text bottoms.
+2. After `render`, build a contact sheet across the **whole MP4** (`ffmpeg -vf fps=1/1.5,scale=140:-1,tile=14x1`) and look at it —
+   a blank/early-faded second half means a render problem (once caused by workers racing on the audio file; fixed with `reuse_audio`).
+3. Watermark handle is `@yatafakkaroun_`.
