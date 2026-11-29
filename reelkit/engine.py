@@ -24,7 +24,7 @@ def load_scene(s, a, a2=None):
     return m
 
 class Reel:
-    def __init__(self, s, a, a2=None):
+    def __init__(self, s, a, a2=None, reuse_audio=False):
         self.s, self.a, self.a2 = s, a, (a2 if a2 and a2 != a else None)
         self.tag = quran.tag(s, a, self.a2)
         self.scene = load_scene(s, a, self.a2)
@@ -55,7 +55,10 @@ class Reel:
             fl = ''.join(f'[{i}:a]atrim={c0:.3f}:{c1:.3f},asetpts=PTS-STARTPTS,aresample=44100,'
                          f'afade=t=in:d=0.02,afade=t=out:st={c1-c0-0.04:.3f}:d=0.04[a{i}];' for i, (f, c0, c1) in enumerate(cuts))
             fl += ''.join(f'[a{i}]' for i in range(len(cuts))) + f'concat=n={len(cuts)}:v=0:a=1[a]'
-            subprocess.run(['ffmpeg', '-v', 'error', '-y', *inp, '-filter_complex', fl, '-map', '[a]', self.audio], check=True)
+            if not (reuse_audio and os.path.exists(self.audio)):           # workers reuse the parent's file (no write race)
+                tmp = self.audio + f'.{os.getpid()}.wav'
+                subprocess.run(['ffmpeg', '-v', 'error', '-y', *inp, '-filter_complex', fl, '-map', '[a]', tmp], check=True)
+                os.replace(tmp, self.audio)
             self.dur = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', self.audio],
                                             capture_output=True, text=True).stdout)
         for i, t in getattr(self.scene, 'TIMING_OVERRIDES', {}).items(): starts[i] = t
@@ -159,7 +162,7 @@ class Reel:
         tag = self.tag
         n = int(self.total*FPS); parts = []
         chunks = [(i*n//workers, (i+1)*n//workers, f'{out_dir}/{tag}_part{i}.mp4') for i in range(workers)]
-        with Pool(workers) as pool:
+        with Pool(workers) as pool:                      # workers rebuild the Reel but reuse this one's audio file
             pool.starmap(_render_chunk, [(self.s, self.a, self.a2, a, b, p) for a, b, p in chunks])
         lst = f'{out_dir}/{tag}_parts.txt'
         open(lst, 'w').write(''.join(f"file '{os.path.abspath(p)}'\n" for *_, p in chunks))
@@ -180,7 +183,7 @@ class Reel:
 
 _cache = {}
 def _render_chunk(s, a, a2, f0, f1, path):
-    r = _cache.get((s, a, a2)) or Reel(s, a, a2); _cache[(s, a, a2)] = r
+    r = _cache.get((s, a, a2)) or Reel(s, a, a2, reuse_audio=True); _cache[(s, a, a2)] = r
     p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
                           '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', path], stdin=subprocess.PIPE)
     for i in range(f0, f1): p.stdin.write(r.frame(i/FPS).tobytes())
