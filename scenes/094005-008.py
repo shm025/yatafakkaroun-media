@@ -4,7 +4,7 @@ Concept (v2):
       through ayah 6 it keeps growing while the rain thins, and he slowly rises — fully standing in light by the second يُسْرًا.
  7    the sky is clear; he walks on, completing a row of duties (grey orbs turn to light and rise as he passes);
       on فَرَغْتَ he stops, and with فَٱنصَبْ he goes down slowly into sujood and stays there.
- 8    he rises from sujood into du'a, then stands with hands lifted to his Lord as a beam opens above him.
+ 8    he rises from sujood straight into kneeling du'a, hands raised to his Lord, as a beam opens above him.
 Words: 0 فَإِنَّ 1 مَعَ 2 ٱلْعُسْرِ 3 يُسْرًا 4 ۝٥ | 5 إِنَّ 6 مَعَ 7 ٱلْعُسْرِ 8 يُسْرًا 9 ۝٦ |
        10 فَإِذَا 11 فَرَغْتَ 12 فَٱنصَبْ 13 ۝٧ | 14 وَإِلَىٰ 15 رَبِّكَ 16 فَٱرْغَب 17 ۝٨
 """
@@ -43,7 +43,7 @@ def actors(cv, k):
         _task(cv, tx, done, ta, tv, j, show_t=a7 - 0.6)
     su0 = walk_t1 + 0.15                        # finished (فَرَغْتَ) → go down with فَٱنصَبْ
     up0 = T[14] + 0.5                           # hold sujood, rise during وَإِلَىٰ رَبِّكَ
-    b8 = seg(ta, up0 + 0.6, T[16] + 0.4)
+    b8 = seg(ta, up0 + 0.4, T[16] + 0.6)
     light_beam(cv, X1, b8*1.1, w=220)
     rising_light(cv, tv, X1 - 180, X1 + 180, amount=b8*1.3 + 0.4*window(ta, su0 + 1.6, up0 + 0.6, 0.5))
     aura(cv, X1 - 330, X1 + 330, b8 + 0.4*window(ta, su0 + 1.6, up0 + 0.6, 0.5))
@@ -61,7 +61,6 @@ def actors(cv, k):
         p = to_sujood(ta, su0, dur=1.8) if ta >= su0 else STAND
     else:
         x = X1
-        p = from_sujood(ta, up0, dur=1.9, end=STAND)
-        p = blend(p, HANDS_UP, seg(ta, up0 + 1.9, up0 + 2.6))
+        p = from_sujood(ta, up0, dur=1.6)                 # rise straight into kneeling du'a (like the profile picture)
     heart = 0.35 + 0.4*ease + 0.25*seg(ta, a7, su0 + 2.0) + 0.4*b8
     figure(cv, x, p, face, P['main'], heart='light', heart_a=min(1, heart), width=12, glow_r=12)
