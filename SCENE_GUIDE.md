@@ -56,6 +56,7 @@ Comfortable x range 80–1000. Figures are ~300 px tall standing (scale `SC`).
 | Fire / light | `fire_pit(cv,tv,edge_x,a,flare)` animated flames in a pit (foreground; pair with `cliff(side=-1)`) · `side_ray(cv,x_floor,a)` slanted ray of light from the upper right |
 | Motion | `run(ph)` sprint cycle |
 | Worries / mind | `thought_bubble(..., 'scribble', light=True)` crowded-mind bubble (moving tangle) · icons `money`/`family`/`war` + `text_image` labels · `worry_money/family/war` vignettes · `dust_storm(calm=(cx,r))` with a still zone |
+| Trapped / way out | `stone_wall(..., door=)` · `door_path` (arched doorway, straight sides) · `door_light` · `tempting_door(label=)` (haram way out, warm flicker) · `wall_crack` · `bribe_hand` |
 | Sins / burden | `burden_stones(cv, J, face, tv, appear, crack, gone)` dark stones on the back that follow any pose (incl. sujood), crack with light and crumble into rising teal |
 
 New props: add them to `kit.py` in the same style (glow pass + solid pass, palette colors), and list them here.
@@ -63,6 +64,9 @@ New props: add them to `kit.py` in the same style (glow pass + solid pass, palet
 ## Custom audio & sound effects
 - A scene can use its own recitation: `AUDIO_FILES = {ayah: 'audio/SSSAAA.mp3'}` (Salim supplies the file; put the reciter's name in the caption).
 - `SFX = [(video_s, 'sfx/x.wav', gain)]` mixes effects (synthesized, in `sfx/`) — never music; keep them under the recitation and mostly in the lead-in.
+
+- Part of an ayah: `START_WORD = {ayah: word_index}` (cuts at the quietest point of the pause before that word; start after a waqf). Cross-check the shown part.
+- Ranges: `AYAH_JOIN = (tail, head)` seconds kept between ayat — Salim wants no audible gap, use ≈(0.10, 0.04).
 
 ## Workflow
 ```bash
@@ -99,7 +103,12 @@ Preview any motion: `python3 tools/motion_preview.py <name>` (add new ones to `M
 - Hands on the head: `ua≈120, fa≈258` (hand over the temple). Larger angles read as horns.
 - Don't give every extra the same gesture — vary the poses (Salim, 48:4).
 
+- Cause before effect, and give it time: e.g. the door opens only after the forehead is on the ground; no rushed beats (Salim, 65:2–3).
+- "Trapped" must read instantly: narrow cell, low ceiling, walls closing in, pushing against them.
+
 **Imagery**
+- A haram temptation must be something that really offers what the person needs in that scene (a haram way *out* for someone trapped), and must be labelled clearly; never imply money/gold itself is haram.
+- Doorways are arches with straight sides to the floor — never a floating capsule.
 - Fire = real animated flames (`fire_pit`), not a glowing box. Guidance light = a slanted ray (`side_ray`), not a floating capsule/gate.
 - Crowds that aren't "you" use a clearly different colour (e.g. blue-slate), not a near-white grey.
 - Dunya / زينة = concrete things people chase: gold bars, cash, coins, a car (`dunya_pile`) — not abstract sparkles.

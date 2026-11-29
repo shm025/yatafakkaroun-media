@@ -653,3 +653,78 @@ def icon_scribble(cv, tv, x, y, a, seed=0, r=44, col=(26, 28, 36)):
         p.quadTo(q[k][0], q[k][1], mx, my)
     cv.drawPath(p, stroke(col, a, 1.8))
 ICONS['scribble'] = icon_scribble
+
+# ---------------- trapped / a way out ----------------
+WALL = (34, 38, 50); WALL_E = (70, 76, 92)
+def door_path(cx, w, h=300):
+    """Doorway outline: straight sides down to the floor, arched top."""
+    p = skia.Path(); r = w/2
+    p.moveTo(cx - r, FLOOR + 2); p.lineTo(cx - r, FLOOR - h + r)
+    p.arcTo(skia.Rect(cx - r, FLOOR - h, cx + r, FLOOR - h + 2*r), 180, 180, False)
+    p.lineTo(cx + r, FLOOR + 2); p.close()
+    return p
+
+def stone_wall(cv, x0, x1, top, a=1.0, door=None):
+    """A tall dark wall from FLOOR up to `top`, with faint brick lines. door=(cx, w, glow_a): an arched opening of light."""
+    if a <= 0.01: return
+    r = skia.Rect(x0, top, x1, FLOOR)
+    cv.save()
+    if door and door[1] > 1:
+        cx, dw, _ = door
+        cv.clipPath(door_path(cx, dw), skia.ClipOp.kDifference, True)
+    cv.drawRect(r, fill(WALL, a))
+    for k, y in enumerate(range(int(top) + 34, FLOOR, 34)):
+        cv.drawLine(x0, y, x1, y, stroke(WALL_E, 0.35*a, 1.5))
+        off = 0 if k % 2 else (x1 - x0)/2
+        for x in range(int(x0 + off % 60), int(x1), 60):
+            cv.drawLine(x, y - 34, x, y, stroke(WALL_E, 0.25*a, 1.5))
+    cv.drawRect(r, stroke(WALL_E, 0.8*a, 3))
+    cv.restore()
+
+def door_light(cv, cx, w, a=1.0, tv=0, spill_dir=-1):
+    """Light pouring through an arched opening (cx, width w) — مخرجا. spill_dir: which way the light spills on the floor."""
+    if a <= 0.01 or w < 1: return
+    dp = door_path(cx, w)
+    cv.drawPath(dp, glow(P['teal'], 0.5*a, 40))
+    cv.drawPath(dp, fill((228, 248, 240), 0.92*a))
+    cv.drawPath(dp, stroke((150, 200, 185), 0.9*a, 4))
+    sp = skia.Path(); sp.moveTo(cx, FLOOR - 300); sp.lineTo(cx, FLOOR)
+    sp.lineTo(cx + spill_dir*520, FLOOR); sp.lineTo(cx + spill_dir*60, FLOOR - 300); sp.close()
+    cv.drawPath(sp, skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear(
+        [(cx, 0), (cx + spill_dir*520, 0)], [C(P['teal'], 0.28*a), C(P['teal'], 0)])))
+
+def wall_crack(cv, x, y0, y1, a=1.0, tv=0, col=None):
+    """A jagged crack in a wall with warm light leaking through (temptation)."""
+    if a <= 0.01: return
+    col = col or P['desire']; fl = 0.8 + 0.2*math.sin(tv*9)
+    p = skia.Path(); p.moveTo(x, y0); rnd = random.Random(4)
+    n = 7
+    for k in range(1, n + 1):
+        p.lineTo(x + rnd.uniform(-9, 9), lerp(y0, y1, k/n))
+    cv.drawPath(p, glow(col, 0.6*a*fl, 10)); cv.drawPath(p, stroke((255, 210, 160), 0.9*a*fl, 3))
+
+def bribe_hand(cv, tv, x_wall, y, reach, a=1.0, side=1):
+    """A shadowy arm reaching out of a crack, holding out a stack of cash (a bribe — a haram shortcut). reach 0→1."""
+    if a <= 0.01 or reach <= 0.01: return
+    L = 200*ease(reach); wob = 6*math.sin(tv*2.6)
+    hx, hy = x_wall + side*L, y + wob
+    cv.drawLine(x_wall, y + 8, hx, hy, glow((255, 170, 110), 0.25*a, 10))
+    cv.drawLine(x_wall, y + 8, hx, hy, stroke((22, 22, 28), a, 20))
+    cv.drawLine(x_wall, y + 8, hx, hy, stroke((90, 82, 84), 0.8*a, 2))
+    for j in range(4):                                         # a thick stack of notes, glinting
+        banknote(cv, hx + side*34, hy - 6 - j*7, -5*side + j*2, a, w=110)
+    sparkles(cv, tv, a, hx - 10, hx + side*90, hy - 60, hy + 10, n=7)
+    cv.drawCircle(hx + side*6, hy, 17, fill((26, 26, 32), a))   # fist around the notes
+    cv.drawCircle(hx + side*6, hy, 17, stroke((90, 82, 84), 0.8*a, 2))
+
+def tempting_door(cv, tv, cx, w, a=1.0, label=None):
+    """A doorway glowing with warm, flickering light — a haram way out. Draw on top of its wall."""
+    if a <= 0.01 or w < 1: return
+    fl = 0.8 + 0.12*math.sin(tv*9) + 0.08*math.sin(tv*23)
+    dp = door_path(cx, w, 280)
+    cv.drawPath(dp, glow(P['desire'], 0.6*a*fl, 34))
+    cv.drawPath(dp, skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear(
+        [(0, FLOOR - 280), (0, FLOOR)], [C((255, 196, 120), a*fl), C((200, 90, 50), a)])))
+    cv.drawPath(dp, stroke((255, 210, 160), 0.8*a, 3))
+    sparkles(cv, tv, a, cx - w/2, cx + w/2, FLOOR - 260, FLOOR - 20, n=6)
+    if label: draw_text_center(cv, text_image(label, 40, (255, 196, 140)), cx, FLOOR - 330, a)

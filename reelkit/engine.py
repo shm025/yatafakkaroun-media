@@ -37,10 +37,19 @@ class Reel:
             f = os.path.join(ROOT, custom) if custom else quran.audio(s, ay)
             st, d = timing.word_starts(w, f)
             c0, c1 = 0.0, d
+            k0 = getattr(self.scene, 'START_WORD', {}).get(ay, 0)   # start partway into an ayah (cut at a waqf pause)
+            if k0:
+                e, _, hop = timing._energy(f)                   # cut at the quietest point of the pause before the word
+                i0, i1 = int(max(0, st[k0] - 1.2)/hop), int(max(0, st[k0] - 0.05)/hop)
+                cut = (i0 + int(np.argmin(e[i0:i1])))*hop
+                w, st = w[k0:], st[k0:]
+                st[0] = max(st[0], cut + 0.05)
             if self.a2:                                   # ranges: trim silence between ayat (keep a short breath)
                 on, offs, d = timing.speech_bounds(f)
-                c0 = max(0.0, on - 0.12) if ay > a else 0.0
-                c1 = min(d, offs + 0.45) if ay < last_ay else d
+                tail, head = getattr(self.scene, 'AYAH_JOIN', (0.45, 0.12))   # breath kept between ayat (scene can tighten it)
+                c0 = max(0.0, on - head) if ay > a else 0.0
+                c1 = min(d, offs + tail) if ay < last_ay else d
+            if k0: c0 = max(c0, cut)
             seg_d = c1 - c0
             i0 = len(self.words)
             self.words += w; starts += [off + t - c0 for t in st]
