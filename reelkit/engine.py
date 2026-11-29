@@ -28,24 +28,34 @@ class Reel:
         self.s, self.a, self.a2 = s, a, (a2 if a2 and a2 != a else None)
         self.tag = quran.tag(s, a, self.a2)
         self.scene = load_scene(s, a, self.a2)
-        self.words, starts, self.ayat, files, off = [], [], [], [], 0.0
-        for ay in range(a, (self.a2 or a) + 1):
+        self.words, starts, self.ayat, cuts, off = [], [], [], [], 0.0
+        self.groups = []
+        last_ay = self.a2 or a
+        for ay in range(a, last_ay + 1):
             w = quran.words(s, ay); f = quran.audio(s, ay)
             st, d = timing.word_starts(w, f)
+            c0, c1 = 0.0, d
+            if self.a2:                                   # ranges: trim silence between ayat (keep a short breath)
+                on, offs, d = timing.speech_bounds(f)
+                c0 = max(0.0, on - 0.12) if ay > a else 0.0
+                c1 = min(d, offs + 0.45) if ay < last_ay else d
+            seg_d = c1 - c0
             i0 = len(self.words)
-            self.words += w; starts += [off + t for t in st]
+            self.words += w; starts += [off + t - c0 for t in st]
             if self.a2:                                   # ayah-end ornament after each ayah in a range
-                self.words.append(quran.ayah_marker(ay)); starts.append(off + max(st[-1] + 0.5, d - 0.35))
-            self.ayat.append(dict(ayah=ay, start=off, end=off + d, first=i0, last=i0 + len(w) - 1))
-            files.append(f); off += d
+                self.words.append(quran.ayah_marker(ay)); starts.append(off + max(st[-1] - c0 + 0.5, seg_d - 0.35))
+            self.groups.append(list(range(i0, len(self.words))))
+            self.ayat.append(dict(ayah=ay, start=off, end=off + seg_d, first=i0, last=i0 + len(w) - 1))
+            cuts.append((f, c0, c1)); off += seg_d
         self.dur = off
-        if len(files) == 1: self.audio = files[0]
+        if len(cuts) == 1: self.audio = cuts[0][0]
         else:
             self.audio = os.path.join(quran.CACHE, self.tag + '.wav')
-            inp = sum([['-i', f] for f in files], [])
-            subprocess.run(['ffmpeg', '-v', 'error', '-y', *inp, '-filter_complex',
-                            ''.join(f'[{i}:a]' for i in range(len(files))) + f'concat=n={len(files)}:v=0:a=1[a]',
-                            '-map', '[a]', '-ar', '44100', self.audio], check=True)
+            inp = sum([['-i', f] for f, _, _ in cuts], [])
+            fl = ''.join(f'[{i}:a]atrim={c0:.3f}:{c1:.3f},asetpts=PTS-STARTPTS,aresample=44100,'
+                         f'afade=t=in:d=0.02,afade=t=out:st={c1-c0-0.04:.3f}:d=0.04[a{i}];' for i, (f, c0, c1) in enumerate(cuts))
+            fl += ''.join(f'[a{i}]' for i in range(len(cuts))) + f'concat=n={len(cuts)}:v=0:a=1[a]'
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', *inp, '-filter_complex', fl, '-map', '[a]', self.audio], check=True)
             self.dur = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', self.audio],
                                             capture_output=True, text=True).stdout)
         for i, t in getattr(self.scene, 'TIMING_OVERRIDES', {}).items(): starts[i] = t
@@ -61,23 +71,25 @@ class Reel:
         for size in (96, 88, 80, 76, 72, 68, 64, 60, 56, 52, 48, 44, 40, 36):
             f = _font('AmiriQuran-Regular.ttf', size); lh = int(size*1.93)
             wl = lambda ids: f.getlength(' '.join(self.words[j] for j in ids), direction='rtl', language='ar')
-            lines, cur = [], []
-            for i in range(len(self.words)):
-                if cur and wl(cur+[i]) > maxw: lines.append(cur); cur = []
-                cur.append(i)
-            lines.append(cur)
+            lines = []
+            for g in (self.groups if self.a2 else [list(range(len(self.words)))]):   # ranges: each ayah starts a new line
+                cur = []
+                for i in g:
+                    if cur and wl(cur+[i]) > maxw: lines.append(cur); cur = []
+                    cur.append(i)
+                lines.append(cur)
             if top + lh*len(lines) <= bottom: break
-        center = len(lines) <= 2
+        center = len(lines) <= 2 or bool(self.a2)
         self.lines = []
         for li, ids in enumerate(lines):
-            y = top + lh*li + (200 if center else 0)
+            y = top + lh*li + (max(0, 200 - 60*(len(lines)-2)) if center else 0)
             full = wl(ids)
             xr = W/2 + full/2 if center else 1000
             m = _mask(' '.join(self.words[j] for j in ids), f, (xr, y), 'ra')
             y0, y1 = max(0, int(y - lh*0.5)), min(H, int(y + lh*1.2))
             prefix = [0.0] + [wl(ids[:k]) for k in range(1, len(ids)+1)]
             self.lines.append(dict(ids=ids, xr=xr, y0=y0, y1=y1, band=m[y0:y1], prefix=prefix))
-        self.text_bottom = top + lh*len(lines) + (200 if center else 0)
+        self.text_bottom = top + lh*len(lines) + (max(0, 200 - 60*(len(lines)-2)) if center else 0)
         ui, uis = _font('Tajawal-Medium.ttf', 40), _font('Tajawal-Medium.ttf', 32)
         self.m_label = _mask(quran.label(self.s, self.a, self.a2), uis, (W//2, self.text_bottom + 44), 'ma')
         self.m_cta = _mask(BRAND['cta'], ui, (W//2, 1700), 'ma')

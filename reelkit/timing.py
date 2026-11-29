@@ -16,6 +16,13 @@ def _energy(path, hop=0.05):
 
 def _letters(w): return max(1, len(HARAKAT.sub('', w)))
 
+def speech_bounds(path):
+    """(start, end) of recitation inside the file, seconds."""
+    e, dur, hop = _energy(path)
+    speech = e > (np.percentile(e, 20) + 0.35*(np.percentile(e, 90) - np.percentile(e, 20)))
+    idx = np.where(speech)[0]
+    return idx[0]*hop, min(dur, (idx[-1]+1)*hop), dur
+
 def word_starts(words, path):
     e, dur, hop = _energy(path)
     speech = e > (np.percentile(e, 20) + 0.35*(np.percentile(e, 90) - np.percentile(e, 20)))

@@ -49,11 +49,14 @@ STAND      = dict(hip=100, torso=0,  th1=0,  sh1=0,   th2=0,  sh2=0,   ua1=8,   
 KNEEL_DUA  = dict(hip=22,  torso=6,  th1=71, sh1=-90, th2=71, sh2=-90, ua1=32,  fa1=150, ua2=28,  fa2=145, head=0)
 KNEEL_REST = dict(hip=22,  torso=4,  th1=71, sh1=-90, th2=71, sh2=-90, ua1=18,  fa1=72,  ua2=14,  fa2=68, head=0)
 HALF       = dict(hip=62,  torso=24, th1=62, sh1=-25, th2=40, sh2=-60, ua1=40,  fa1=70,  ua2=-10, fa2=0, head=0)
-SUJOOD     = dict(hip=55,  torso=118, th1=30, sh1=-90, th2=30, sh2=-90, ua1=70, fa1=90, ua2=66, fa2=88, head=-40)
+SUJOOD     = dict(hip=53,  torso=107, th1=20, sh1=-90, th2=16, sh2=-90, ua1=50, fa1=95, ua2=46, fa2=92, head=-16)
 SIT        = dict(hip=14,  torso=-4, th1=88, sh1=20,  th2=80, sh2=10,  ua1=20,  fa1=60,  ua2=10,  fa2=55, head=0)
 HANDS_UP   = dict(hip=100, torso=-3, th1=0,  sh1=0,   th2=0,  sh2=0,   ua1=118, fa1=150, ua2=104, fa2=138, head=-14)
 REACH      = dict(hip=98,  torso=18, th1=12, sh1=0,   th2=-14, sh2=-8, ua1=95,  fa1=100, ua2=60,  fa2=80, head=0)
 SLUMP      = dict(hip=96,  torso=14, th1=4,  sh1=0,   th2=-4, sh2=0,   ua1=-4,  fa1=-2,  ua2=-10, fa2=-6, head=35)
+KNEEL_UP   = dict(hip=60,  torso=4,  th1=4,  sh1=-90, th2=4,  sh2=-90, ua1=16,  fa1=24,  ua2=10,  fa2=16, head=0)
+CROUCH     = dict(hip=58,  torso=28, th1=78, sh1=-12, th2=70, sh2=-20, ua1=40,  fa1=55,  ua2=34,  fa2=50, head=0)
+RUKU       = dict(hip=100, torso=88, th1=0,  sh1=0,   th2=0,  sh2=0,   ua1=22,  fa1=10,  ua2=18,  fa2=8,  head=-14)
 KNEEL_SAD  = dict(hip=22,  torso=28, th1=71, sh1=-90, th2=71, sh2=-90, ua1=10,  fa1=20,  ua2=4,   fa2=12, head=40)
 
 def blend(p, q, u): return {k: lerp(p.get(k, 0), q.get(k, 0), u) for k in set(p) | set(q)}
@@ -128,6 +131,20 @@ def dissolve(cv, J, q, col=None, seed=3):
             vx, vy = rnd.uniform(-50, 90), rnd.uniform(-160, 10)
             a = 0.9*(1 - q)**1.4
             cv.drawCircle(px + vx*q*1.6, py + vy*q*1.6 + 60*q*q, 5.5*(1-q*0.7), fill(col, a))
+
+def to_sujood(t, t0, dur=2.0, start=None):
+    """Slow, clean descent into sujood: standing → crouch (knees forward) → knees down → forehead to the floor."""
+    p = start or STAND
+    p = blend(p, CROUCH, seg(t, t0, t0 + dur*0.4))
+    p = blend(p, KNEEL_UP, seg(t, t0 + dur*0.35, t0 + dur*0.65))
+    return blend(p, SUJOOD, seg(t, t0 + dur*0.6, t0 + dur))
+
+def from_sujood(t, t0, dur=1.8, end=None):
+    """Rise from sujood to sitting up in du'a; if `end` is a standing pose, continue up through a crouch."""
+    p = blend(SUJOOD, KNEEL_DUA, seg(t, t0, t0 + dur*0.5))
+    if not end: return p
+    p = blend(p, CROUCH, seg(t, t0 + dur*0.5, t0 + dur*0.75))
+    return blend(p, end, seg(t, t0 + dur*0.72, t0 + dur))
 
 def walk_x(t, t0, t1, x0, x1):
     """Position for a walk from x0 (at t0) to x1 (at t1); clamps outside."""

@@ -43,7 +43,7 @@ Comfortable x range 80–1000. Figures are ~300 px tall standing (scale `SC`).
 |---|---|
 | Timing | `seg(t,a,b)` 0→1 ease · `window(t,a,b)` on with fades · `lerp` · `clamp` · `walk_x(t,t0,t1,x0,x1)` |
 | Figure | `figure(cv, x, pose, face, col, a, s, y, tilt, heart, heart_a, blindfold)` · `fig_joints` + `draw_fig` · `dissolve(cv, J, q)` |
-| Poses | `STAND KNEEL_DUA KNEEL_REST KNEEL_SAD HALF SUJOOD SIT HANDS_UP REACH SLUMP` · `walk(phase)` · `beckon(tv)` · `blend(p,q,u)` |
+| Poses | `STAND KNEEL_DUA KNEEL_REST KNEEL_UP KNEEL_SAD HALF RUKU SUJOOD SIT HANDS_UP REACH SLUMP` · `to_sujood(t,t0,dur)` / `from_sujood(t,t0,dur,end)` (always use these — never snap into sujood) · `walk(phase)` · `beckon(tv)` · `blend(p,q,u)` |
 | Turning | animate `face` from -1 to 1 — the figure squashes through 0 like a 3-D turn |
 | Falling | animate `y` (+ drops) and `tilt` (degrees) |
 | Colors | `P['main']` you · `P['group']` people · `P['heed']` heedless · `P['teal']` light · `P['gold']` dunya · `P['desire']` · `P['danger']` |
