@@ -53,6 +53,8 @@ Comfortable x range 80–1000. Figures are ~300 px tall standing (scale `SC`).
 | Hardship | `rain` · `dark_cloud` · `cliff(cv, edge_x)` (floor ends, abyss) |
 | Dunya | `dunya_pile(cv,tv,a,cx,pull,car_on)` · `gold_bar` · `banknote` · `coin` · `car` · `sparkles` |
 | Misguidance | `desire_wisp` (hawa) · `flag` (false banner) · `blindfold=` on figures |
+| Fire / light | `fire_pit(cv,tv,edge_x,a,flare)` animated flames in a pit (foreground; pair with `cliff(side=-1)`) · `side_ray(cv,x_floor,a)` slanted ray of light from the upper right |
+| Motion | `run(ph)` sprint cycle |
 
 New props: add them to `kit.py` in the same style (glow pass + solid pass, palette colors), and list them here.
 
@@ -83,7 +85,12 @@ Preview any motion: `python3 tools/motion_preview.py <name>` (add new ones to `M
 - Repeated ayat (e.g. 94:5–6): don't play the same beat twice (down–up–down–up). Build **one long continuous** arc across both.
 - Any new pose key must have a default in `POSE_DEFAULTS` (otherwise `blend` fades it from 0 — e.g. arms vanished).
 
+- Walk/run phase must come from distance travelled (walk ≈ 0.036 rad/px, run ≈ 0.022 rad/px at scale 0.82·SC), not time — otherwise feet slide and it looks jittery.
+- Keep "you" the same size as the other people; distinguish by colour/glow only.
+
 **Imagery**
+- Fire = real animated flames (`fire_pit`), not a glowing box. Guidance light = a slanted ray (`side_ray`), not a floating capsule/gate.
+- Crowds that aren't "you" use a clearly different colour (e.g. blue-slate), not a near-white grey.
 - Dunya / زينة = concrete things people chase: gold bars, cash, coins, a car (`dunya_pile`) — not abstract sparkles.
 
 **Text**

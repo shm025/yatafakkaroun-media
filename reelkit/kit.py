@@ -345,3 +345,76 @@ def flag(cv, x, a, tv, col=None, h=260):
         u = i/8; p.lineTo(x + 110*u, top + 60 + 8*math.sin(tv*4 + u*5))
     p.close()
     cv.drawPath(p, glow(col, .35*a, 10)); cv.drawPath(p, fill(col, .9*a))
+
+FIRE = (236, 126, 72)   # warm fire glow
+def _flame(cv, x, base, w, h, sway, col, a, blur=0):
+    p = skia.Path()
+    p.moveTo(x - w/2, base)
+    p.cubicTo(x - w*0.55, base - h*0.45, x + sway*0.4 - w*0.2, base - h*0.7, x + sway, base - h)
+    p.cubicTo(x + sway*0.4 + w*0.25, base - h*0.65, x + w*0.6, base - h*0.4, x + w/2, base)
+    p.close()
+    pt = fill(col, a)
+    if blur: pt.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, blur))
+    cv.drawPath(p, pt)
+
+def fire_pit(cv, tv, edge_x, a=1.0, flare=0.0, side=-1, height=230):
+    """A pit of animated flames beyond a cliff edge (side=-1: pit left of edge_x). Draw in foreground() so falling
+    figures sink into it; pair with cliff(cv, edge_x, side) in background(). Stylised flames — never show anyone burning."""
+    if a <= 0.01: return
+    x0, x1 = (0, edge_x) if side < 0 else (edge_x, W)
+    k = a*(1 + 0.35*flare)
+    # glow over the pit and onto the sky
+    cv.drawOval(skia.Rect(x0-200, FLOOR-height*1.6, x1+80, FLOOR+160), glow((255, 120, 50), 0.28*k, 90))
+    # burning interior
+    cv.drawRect(skia.Rect(x0, FLOOR, x1, H), skia.Paint(Shader=skia.GradientShader.MakeLinear(
+        [(0, FLOOR), (0, FLOOR+300)], [C((240, 120, 50), min(1, 0.9*a)), C((110, 32, 14), a), C((14, 6, 6), a)], [0, .3, 1])))
+    n = max(5, int((x1 - x0)/34))
+    for layer, (col, wk, hk, al) in enumerate([((200, 55, 25), 1.0, 1.0, 0.85), ((245, 120, 40), 0.75, 0.78, 0.9),
+                                                ((255, 200, 90), 0.45, 0.5, 0.95), ((255, 244, 200), 0.2, 0.26, 0.9)]):
+        for i in range(n + (1 if layer == 0 else 0)):
+            ph = i*2.37 + layer*0.9
+            x = lerp(x0 + 14, x1 - 14, (i + 0.5*(layer % 2))/max(1, n - 1 + (layer % 2)))
+            if x > x1 - 8: continue
+            hv = 0.7 + 0.5*((i*0.618 + layer*0.31) % 1)        # uneven heights, not a hedge
+            h = hv*height*hk*(0.62 + 0.22*math.sin(tv*6.1 + ph) + 0.16*math.sin(tv*13.3 + ph*1.7))*(1 + 0.3*flare)
+            w = 74*wk*(0.9 + 0.1*math.sin(tv*4 + ph))
+            sway = 14*math.sin(tv*3.4 + ph) + 8*math.sin(tv*9.1 + ph)
+            if layer == 0: _flame(cv, x, FLOOR + 60, w*1.3, h*1.05, sway, col, 0.5*k*al, blur=12)
+            _flame(cv, x, FLOOR + 60, w, h + 30, sway, col, min(1, k*al))
+    rnd = random.Random(11)
+    for i in range(30):
+        u, ph, sp = rnd.random(), rnd.uniform(0, 6.28), rnd.uniform(0.3, 0.6)
+        life = (tv*sp + u) % 1.0
+        px = lerp(x0 + 10, x1 + 30, (i*0.618) % 1) + 22*math.sin(tv*1.7 + ph)
+        py = FLOOR - 40 - life*(height*1.7)
+        p = fill((255, 190, 110), math.sin(life*math.pi)*0.85*k)
+        p.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, 1.5))
+        cv.drawCircle(px, py, 1.8 + (i % 3)*0.8, p)
+
+def side_ray(cv, x_floor, a=1.0, w=300, col=None, tv=0, from_x=None):
+    """A ray of light slanting down from the upper right onto the floor around x_floor (guidance reaching in)."""
+    if a <= 0.01: return
+    col = col or P['teal']; fx = from_x if from_x is not None else W + 260
+    pth = skia.Path(); pth.moveTo(fx - 70, -80); pth.lineTo(fx + 140, -80)
+    pth.lineTo(x_floor + w/2, FLOOR); pth.lineTo(x_floor - w/2, FLOOR); pth.close()
+    br = 1 + 0.05*math.sin(tv*1.7)
+    cv.drawPath(pth, skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear(
+        [(fx, -80), (x_floor, FLOOR)], [C(col, 0.05*a), C(col, 0.30*a*br)])))
+    core = skia.Path(); core.moveTo(fx, -80); core.lineTo(fx + 50, -80)
+    core.lineTo(x_floor + w*0.18, FLOOR); core.lineTo(x_floor - w*0.18, FLOOR); core.close()
+    gp = skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear(
+        [(fx, -80), (x_floor, FLOOR)], [C((235, 250, 245), 0.0), C((235, 250, 245), 0.32*a)]))
+    gp.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, 14)); cv.drawPath(core, gp)
+    cv.drawOval(skia.Rect(x_floor - w*0.75, FLOOR - 18, x_floor + w*0.75, FLOOR + 18), glow(col, 0.55*a, 22))
+    for j in range(14):                                       # dust motes drifting in the ray
+        u = ((tv*0.07 + j*0.137) % 1.0)
+        mx = lerp(fx + 30, x_floor, u) + 40*math.sin(j*2.1 + tv*0.8)
+        my = lerp(-80, FLOOR - 30, u)
+        cv.drawCircle(mx, my, 2.0, fill((235, 250, 245), 0.5*a*math.sin(u*math.pi)))
+
+def run(ph):
+    """Sprint cycle (use ph = tv*9). Leans forward, big strides, bent arms."""
+    s = math.sin(ph)
+    return dict(hip=94 + 4*math.cos(2*ph), torso=16, th1=42*s, sh1=42*s - 55*max(0, math.sin(ph + 1.4)),
+                th2=-42*s, sh2=-42*s - 55*max(0, math.sin(ph + 1.4 + math.pi)),
+                ua1=-45*s + 10, fa1=-45*s + 85, ua2=45*s + 10, fa2=45*s + 85, head=-6)
