@@ -86,6 +86,11 @@ python3 make_reel.py log    S:A MEDIA_ID PERMALINK
 Preview any motion: `python3 tools/motion_preview.py <name>` (add new ones to `MOTIONS` there).
 
 ## Lessons learned — do NOT repeat these mistakes
+**Performance (first check, 29 Nov 2026 — early numbers, re-check)**
+- Hook in the first second: a person visibly struggling/searching from frame 1 → ~26–31% skip vs ~62–64% for quiet openings.
+- A striking concept (6:116 blindfolded crowd → fire) gets the most reach, shares and saves; hope/mercy (39:53) the most likes per view and rewatches.
+- Average watch is only 5–8 s → put the turning point in the first ~5 s; avoid long silent lead-ins.
+
 **Poses & motion**
 - Sujood: palms on the floor by the head, **elbows raised back off the ground**, nothing in front of the face, hips highest, forehead on the floor.
   Arms slightly thinner (`arm_w=0.75`). Always use `sujood_motion` / `to_sujood` / `from_sujood` — never snap, never rush.
