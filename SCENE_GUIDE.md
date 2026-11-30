@@ -111,6 +111,11 @@ Preview any motion: `python3 tools/motion_preview.py <name>` (add new ones to `M
 - Cause before effect, and give it time: e.g. the door opens only after the forehead is on the ground; no rushed beats (Salim, 65:2–3).
 - "Trapped" must read instantly: narrow cell, low ceiling, walls closing in, pushing against them.
 
+- Ending in du'a after sujood: `from_sujood(t, t_up)` with NO `end` — passing `end=KNEEL_DUA` makes him stand half up and drop back (glitch, 29:69).
+- Walking up stairs/ledges: plant the feet with leg IK (see `ik_leg`/`climb` in scenes/029069.py), never slide a canned pose upward.
+- Camera zoom (`translate/scale` in a scene): keep the sky un-zoomed (draw it before the transform) and use gradient shaders, not huge blurs, for big glows — zoomed blurs clip into hard-edged blocks.
+- `glow()` FILLS: for glowing lines/open paths use `glow_stroke()`.
+
 **Imagery**
 - A haram temptation must be something that really offers what the person needs in that scene (a haram way *out* for someone trapped), and must be labelled clearly; never imply money/gold itself is haram.
 - Doorways are arches with straight sides to the floor — never a floating capsule.

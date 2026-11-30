@@ -156,7 +156,8 @@ class Reel:
                              (self.m_name, P['teal'], 0.45*seg(tv, 0.3, 1.3))):
             if a > 0:
                 mm = (mask*a)[..., None]; fr = fr*(1-mm) + np.array(col, np.float32)*mm
-        f = seg(tv, 0, 0.5) * (1 - seg(tv, self.total-0.6, self.total))
+        fi = getattr(self.scene, 'FADE_IN', 0.5)                        # 0 = no fade from black: strong first frame
+        f = (seg(tv, 0, fi) if fi > 0 else 1.0) * (1 - seg(tv, self.total-0.6, self.total))
         return np.clip(fr*f, 0, 255).astype(np.uint8)
 
     # ---------- outputs ----------

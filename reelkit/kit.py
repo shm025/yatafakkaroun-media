@@ -36,6 +36,9 @@ def window(t, a, b, fade=0.4):
 def lerp(a, b, u): return a + (b-a)*u
 def glow(col, a, r):
     p = skia.Paint(AntiAlias=True, Color=C(col, a)); p.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, r)); return p
+def glow_stroke(col, a, w, r):
+    """Blurred glow along a line/open path (glow() fills — never use it on an open path, it fills the shape)."""
+    p = stroke(col, a, w); p.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, r)); return p
 def fill(col, a=1.0): return skia.Paint(AntiAlias=True, Color=C(col, a))
 def stroke(col, a, w): return skia.Paint(AntiAlias=True, Color=C(col, a), Style=skia.Paint.kStroke_Style, StrokeWidth=w,
                                          StrokeJoin=skia.Paint.kRound_Join, StrokeCap=skia.Paint.kRound_Cap)
@@ -728,3 +731,51 @@ def tempting_door(cv, tv, cx, w, a=1.0, label=None):
     cv.drawPath(dp, stroke((255, 210, 160), 0.8*a, 3))
     sparkles(cv, tv, a, cx - w/2, cx + w/2, FLOOR - 260, FLOOR - 20, n=6)
     if label: draw_text_center(cv, text_image(label, 40, (255, 196, 140)), cx, FLOOR - 330, a)
+
+def mosque(cv, x, y, s=1.0, a=1.0, col=None):
+    """Mosque silhouette (dome + minaret) standing on y, centred at x — a goal of deen / Allah's pleasure."""
+    if a <= 0.01: return
+    col = col or P['teal']
+    p = skia.Path()
+    p.addRect(skia.Rect(x - 80*s, y - 70*s, x + 80*s, y))                       # hall
+    p.addOval(skia.Rect(x - 58*s, y - 150*s, x + 58*s, y - 40*s))                 # dome
+    p.addRect(skia.Rect(x + 96*s, y - 210*s, x + 118*s, y))                       # minaret
+    p.addRect(skia.Rect(x + 90*s, y - 160*s, x + 124*s, y - 150*s))               # balcony
+    tip = skia.Path(); tip.moveTo(x + 94*s, y - 210*s); tip.lineTo(x + 107*s, y - 250*s); tip.lineTo(x + 120*s, y - 210*s); tip.close()
+    p.addPath(tip)
+    cv.drawPath(p, glow(col, 0.55*a, 26))
+    cv.drawPath(p, fill((205, 238, 228), 0.85*a))
+    door = skia.Path(); door.addRRect(skia.RRect.MakeRectXY(skia.Rect(x - 16*s, y - 44*s, x + 16*s, y), 16*s, 16*s))
+    cv.drawPath(door, fill(col, 0.9*a))
+    cv.drawLine(x, y - 150*s, x, y - 172*s, stroke((205, 238, 228), 0.9*a, 3*s))
+    cv.drawCircle(x, y - 178*s, 6*s, stroke((205, 238, 228), 0.9*a, 2.5*s))     # crescent-ish finial
+
+def alarm_clock(cv, tv, x, y, a=1.0, ring=1.0, s=1.0):
+    """A ringing alarm clock (waking for Fajr). ring 0→1 = shaking + sound arcs."""
+    if a <= 0.01: return
+    sh = 4*ring*math.sin(tv*60)
+    x += sh
+    for side in (-1, 1):
+        cv.drawCircle(x + side*20*s, y - 30*s, 10*s, fill((210, 214, 224), a))
+    cv.drawCircle(x, y, 30*s, fill((200, 204, 216), a)); cv.drawCircle(x, y, 24*s, fill((30, 34, 46), a))
+    cv.drawLine(x, y, x, y - 16*s, stroke((220, 224, 234), a, 3*s)); cv.drawLine(x, y, x + 11*s, y + 4*s, stroke((220, 224, 234), a, 3*s))
+    cv.drawLine(x - 18*s, y + 26*s, x - 24*s, y + 36*s, stroke((200, 204, 216), a, 4*s))
+    cv.drawLine(x + 18*s, y + 26*s, x + 24*s, y + 36*s, stroke((200, 204, 216), a, 4*s))
+    if ring > 0:
+        for k in range(1, 3):
+            r = (36 + 14*k)*s
+            for side in (-1, 1):
+                arc = skia.Path(); arc.addArc(skia.Rect(x - r, y - r, x + r, y + r), (-40 if side > 0 else 140) + 0, 80)
+                cv.drawPath(arc, stroke((230, 232, 240), 0.6*a*ring*(0.5 + 0.5*math.sin(tv*20 + k)), 2.5*s))
+
+def phone_glow(cv, tv, x, y, a=1.0, s=1.0):
+    """A glowing phone screen hovering — a temptation for the eyes. Warm, flickering; no content shown."""
+    if a <= 0.01: return
+    fl = 0.85 + 0.15*math.sin(tv*7)
+    r = skia.RRect.MakeRectXY(skia.Rect(x - 34*s, y - 60*s, x + 34*s, y + 60*s), 10*s, 10*s)
+    cv.drawRRect(r, glow(P['desire'], 0.6*a*fl, 30))
+    cv.drawRRect(r, fill((24, 22, 30), a))
+    inner = skia.RRect.MakeRectXY(skia.Rect(x - 28*s, y - 50*s, x + 28*s, y + 50*s), 6*s, 6*s)
+    cv.drawRRect(inner, skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear(
+        [(0, y - 50*s), (0, y + 50*s)], [C((255, 190, 130), a*fl), C((220, 100, 90), a*fl)])))
+    sparkles(cv, tv, a, x - 40*s, x + 40*s, y - 70*s, y + 70*s, n=4)
