@@ -119,6 +119,8 @@ Preview any motion: `python3 tools/motion_preview.py <name>` (add new ones to `M
 - Camera zoom (`translate/scale` in a scene): keep the sky un-zoomed (draw it before the transform) and use gradient shaders, not huge blurs, for big glows — zoomed blurs clip into hard-edged blocks.
 - `glow()` FILLS: for glowing lines/open paths use `glow_stroke()`.
 
+- Captions — ornate brackets: write the verse as `﴾…﴿` (U+FD3E first, U+FD3F last). Instagram mirrors them in RTL, so `﴿…﴾` shows reversed/opening outwards (Salim, 2 Dec). Ornate brackets
+
 **Imagery**
 - A haram temptation must be something that really offers what the person needs in that scene (a haram way *out* for someone trapped), and must be labelled clearly; never imply money/gold itself is haram.
 - Doorways are arches with straight sides to the floor — never a floating capsule.
