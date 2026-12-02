@@ -37,6 +37,16 @@ class Reel:
             f = os.path.join(ROOT, custom) if custom else quran.audio(s, ay)
             st, d = timing.word_starts(w, f)
             c0, c1 = 0.0, d
+            k1 = getattr(self.scene, 'END_WORD', {}).get(ay)        # end partway through an ayah (inclusive word index; cut at the pause after it)
+            cut_end = None
+            if k1 is not None and k1 + 1 < len(w):
+                e, _, hop = timing._energy(f)
+                hint = getattr(self.scene, 'END_CUT', {}).get(ay)    # optional: audio seconds of the pause (auto-timing can drift)
+                lo, hi = (hint - 0.3, hint + 0.3) if hint else (st[k1] + 0.5, max(st[k1] + 0.6, st[k1 + 1] - 0.03))
+                i0, i1 = int(lo/hop), int(hi/hop)
+                cut_end = (i0 + int(np.argmin(e[i0:i1])))*hop
+                w, st = w[:k1 + 1], st[:k1 + 1]
+                c1 = d = cut_end
             k0 = getattr(self.scene, 'START_WORD', {}).get(ay, 0)   # start partway into an ayah (cut at a waqf pause)
             if k0:
                 e, _, hop = timing._energy(f)                   # cut at the quietest point of the pause before the word
@@ -50,6 +60,7 @@ class Reel:
                 c0 = max(0.0, on - head) if ay > a else 0.0
                 c1 = min(d, offs + tail) if ay < last_ay else d
             if k0: c0 = max(c0, cut)
+            if cut_end is not None: c1 = min(c1, cut_end)
             seg_d = c1 - c0
             i0 = len(self.words)
             self.words += w; starts += [off + t - c0 for t in st]
@@ -106,7 +117,7 @@ class Reel:
         self.text_bottom = top + lh*len(lines) + (max(0, 200 - 60*(len(lines)-2)) if center else 0)
         ui, uis = _font('Tajawal-Medium.ttf', 40), _font('Tajawal-Medium.ttf', 32)
         self.m_label = _mask(quran.label(self.s, self.a, self.a2), uis, (W//2, self.text_bottom + 44), 'ma')
-        self.m_cta = _mask(BRAND['cta'], ui, (W//2, 1700), 'ma')
+        self.m_cta = _mask(getattr(self.scene, 'END_CTA', BRAND['cta']), ui, (W//2, 1700), 'ma')   # scene can set its own end-card line
         self.m_name = np.maximum(_mask(BRAND['name'], uis, (W//2, 1785), 'ma'),
                                  0.8*_mask(BRAND['handle'], _font('Tajawal-Medium.ttf', 26), (W//2, 1830), 'ma', 'ltr'))
         self.xs = np.arange(W, dtype=np.float32)

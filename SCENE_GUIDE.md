@@ -65,6 +65,9 @@ New props: add them to `kit.py` in the same style (glow pass + solid pass, palet
 - A scene can use its own recitation: `AUDIO_FILES = {ayah: 'audio/SSSAAA.mp3'}` (Salim supplies the file; put the reciter's name in the caption).
 - `SFX = [(video_s, 'sfx/x.wav', gain)]` mixes effects (synthesized, in `sfx/`) — never music; keep them under the recitation and mostly in the lead-in.
 
+- **Never cut an ayah in the middle (Salim, 2 Dec)** — use whole ayat. (`START_WORD`/`END_WORD`/`END_CUT` exist but don't use them for new reels.)
+- Long ayat: when Alafasy's pauses don't match auto-timing, set `TIMING_OVERRIDES` from the energy profile (dips/pauses), phrase by phrase.
+- `END_CTA` sets the end-card line (e.g. 'آية كل يوم… تابعنا').
 - Part of an ayah: `START_WORD = {ayah: word_index}` (cuts at the quietest point of the pause before that word; start after a waqf). Cross-check the shown part.
 - Ranges: `AYAH_JOIN = (tail, head)` seconds kept between ayat — Salim wants no audible gap, use ≈(0.10, 0.04).
 
