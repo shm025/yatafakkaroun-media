@@ -137,3 +137,7 @@ Preview any motion: `python3 tools/motion_preview.py <name>` (add new ones to `M
 2. After `render`, build a contact sheet across the **whole MP4** (`ffmpeg -vf fps=1/1.5,scale=140:-1,tile=14x1`) and look at it —
    a blank/early-faded second half means a render problem (once caused by workers racing on the audio file; fixed with `reuse_audio`).
 3. Watermark handle is `@yatafakkaroun_`.
+
+**Hooks & endings**
+- Frame 1 must be bright and moving (3:139 opened dim and still → 70% skip). Start close on the action, no fade-in (`FADE_IN = 0`), then pull the camera back.
+- Friday/Al-Kahf reels: end on a reminder panel drawn **below the floor** (y≈1440–1670), not over the figures, and set `END_CTA` to a send prompt (e.g. «أرسلها لمن تحب… ليقرأ الكهف اليوم»).
