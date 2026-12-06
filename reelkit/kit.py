@@ -779,3 +779,107 @@ def phone_glow(cv, tv, x, y, a=1.0, s=1.0):
     cv.drawRRect(inner, skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeLinear(
         [(0, y - 50*s), (0, y + 50*s)], [C((255, 190, 130), a*fl), C((220, 100, 90), a*fl)])))
     sparkles(cv, tv, a, x - 40*s, x + 40*s, y - 70*s, y + 70*s, n=4)
+
+# ---------------- world change: night/storm → dawn garden (one value u 0→1) ----------------
+_SKY_N = [(9, 14, 26), (16, 25, 40), (19, 29, 46), (22, 32, 52)]
+_SKY_D = [(24, 32, 62), (62, 56, 98), (182, 122, 116), (246, 190, 134)]
+def _mix(c0, c1, u): return tuple(lerp(a, b, u) for a, b in zip(c0, c1))
+
+def dawn_sky(cv, tv, u, sun_x=780, star_a=1.0):
+    """Whole sky shifts from night (u=0) to a warm dawn (u=1); the upper sky stays dark enough for white text.
+    Stars fade out and a sun rises behind the hills."""
+    cols = [_mix(a, b, u) for a, b in zip(_SKY_N, _SKY_D)]
+    cv.drawRect(skia.Rect(0, 0, W, FLOOR), skia.Paint(Shader=skia.GradientShader.MakeLinear(
+        [(0, 0), (0, FLOOR)], [C(c) for c in cols], [0, .5, .82, 1])))
+    cv.drawRect(skia.Rect(0, FLOOR, W, H), skia.Paint(Shader=skia.GradientShader.MakeLinear(
+        [(0, FLOOR), (0, H)], [C(_mix((22, 32, 52), (84, 64, 62), u)), C((6, 9, 16))])))
+    if star_a*(1 - u) > 0.02: stars(cv, tv, a=star_a*(1 - u))
+    if u > 0.01:
+        sy = FLOOR - 120 - 170*ease(u)
+        cv.drawCircle(sun_x, sy, 520, skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeRadial(
+            (sun_x, sy), 520, [C((255, 214, 160), 0.42*u), C((255, 190, 140), 0.12*u), C((255, 190, 140), 0)], [0, .45, 1])))
+        cv.drawCircle(sun_x, sy, 52, glow((255, 236, 190), 0.6*u, 18))
+        cv.drawCircle(sun_x, sy, 46, fill((255, 240, 205), 0.95*u))
+
+def _ridge(base, amp, f, ph, x):
+    return base - amp*(0.55 + 0.3*math.sin(x*f + ph) + 0.15*math.sin(x*f*2.3 + ph*1.7))
+
+HILL_LAYERS = [   # base y, amplitude, frequency, phase, night colour, dawn colour
+    (FLOOR - 170, 90, 0.0042, 0.6, (20, 28, 45), (118, 90, 122)),
+    (FLOOR - 95, 70, 0.0061, 2.1, (16, 23, 37), (74, 86, 96)),
+]
+def hills(cv, u, layers=HILL_LAYERS, sway=0.0):
+    """Rolling hills for depth (draw after dawn_sky, before the near ground)."""
+    for (base, amp, f, ph, cn, cd) in layers:
+        p = skia.Path(); p.moveTo(-10, FLOOR + 2)
+        for x in range(-10, W + 21, 20): p.lineTo(x, _ridge(base, amp, f, ph + sway, x))
+        p.lineTo(W + 20, FLOOR + 2); p.close()
+        cv.drawPath(p, fill(_mix(cn, cd, u), 1))
+
+def near_slopes(cv, u, left=260, right=860, h=150):
+    """Foreground slopes at both edges; the middle stays flat (figures stand on FLOOR)."""
+    col = _mix((13, 19, 31), (38, 66, 52), u); edge = _mix((60, 70, 90), (150, 200, 140), u)
+    for side in (-1, 1):
+        p = skia.Path()
+        if side < 0:
+            p.moveTo(-10, FLOOR - h); p.cubicTo(left*0.45, FLOOR - h*0.95, left*0.7, FLOOR - 4, left, FLOOR + 1); p.lineTo(-10, FLOOR + 1)
+        else:
+            p.moveTo(W + 10, FLOOR - h*0.8); p.cubicTo(W - (W - right)*0.45, FLOOR - h*0.75, right + (W - right)*0.3, FLOOR - 4, right, FLOOR + 1); p.lineTo(W + 10, FLOOR + 1)
+        p.close()
+        cv.drawPath(p, fill(col, 1)); cv.drawPath(p, stroke(edge, 0.35, 2))
+
+def glow_flower(cv, x, y, s, a, tv=0.0, col=(250, 214, 150), j=0):
+    """A small glowing flower; s 0→1 grows the stem and opens the petals."""
+    if a <= 0.01 or s <= 0.01: return
+    st = 34*s; hx, hy = x + 3*math.sin(tv*1.3 + j), y - st
+    cv.drawLine(x, y, hx, hy, stroke((120, 190, 130), 0.9*a, 3))
+    cv.drawLine(x, y - st*0.45, x - 10*s, y - st*0.6, stroke((120, 190, 130), 0.8*a, 2.5))
+    pr = 9*ease(seg(s, 0.4, 1.0))
+    if pr > 0.3:
+        cv.drawCircle(hx, hy, pr*2.4, glow(col, 0.45*a, 10))
+        for k in range(5):
+            ang = k*1.2566 + j
+            cv.drawCircle(hx + math.cos(ang)*pr, hy + math.sin(ang)*pr, pr*0.62, fill(col, 0.95*a))
+        cv.drawCircle(hx, hy, pr*0.5, fill((255, 246, 220), a))
+
+FLOWER_COLS = [(250, 214, 150), (244, 170, 176), (190, 214, 250), (232, 236, 190), (143, 211, 193)]
+def garden(cv, tv, u, ox=W/2, seed=5, n=46, y=FLOOR, x0=-20, x1=W + 20, spread=0.55):
+    """Grass and glowing flowers bloom outward from x=ox as u goes 0→1 (a wave, not all at once)."""
+    if u <= 0: return
+    rnd = random.Random(seed)
+    for i in range(n):
+        x = rnd.uniform(x0, x1); d = abs(x - ox)/W
+        g = ease(clamp((u - d*spread)/0.35))
+        if g <= 0: continue
+        if i % 3:
+            for b in range(3):
+                bx = x + (b - 1)*5; lean = 6*math.sin(tv*1.5 + i + b)
+                cv.drawLine(bx, y + 1, bx + lean*g, y - (12 + 8*b % 14)*g, stroke((110, 176, 118), 0.85, 2.2))
+        else:
+            glow_flower(cv, x, y + 1, g, 1.0, tv, FLOWER_COLS[i % len(FLOWER_COLS)], i)
+
+def round_tree(cv, x, y, s, a=1.0, leaf=(96, 160, 112), fruit=None, fruit_a=1.0, bare=0.0):
+    """Simple rounded tree. s 0→1 grows it; bare 0→1 withers the crown (leaves fall, colour fades); fruit = colour of fruits."""
+    if s <= 0.01 or a <= 0.01: return
+    h = 190*s
+    cv.drawLine(x, y, x, y - h, stroke((92, 74, 62), a, 9*s))
+    cv.drawLine(x, y - h*0.55, x - 40*s, y - h*0.85, stroke((92, 74, 62), a, 5*s))
+    cv.drawLine(x, y - h*0.65, x + 44*s, y - h*0.92, stroke((92, 74, 62), a, 5*s))
+    crown = (1 - bare)
+    if crown > 0.01:
+        lc = _mix((70, 76, 70), leaf, crown)
+        for (dx, dy, r) in ((0, -1.05, .42), (-.33, -.85, .3), (.35, -.88, .32), (-.12, -1.25, .3), (.2, -1.2, .28)):
+            cv.drawCircle(x + dx*h, y + dy*h, r*h*(0.6 + 0.4*crown), fill(lc, 0.92*a*crown**0.6))
+        if fruit:
+            rnd = random.Random(int(x))
+            for k in range(7):
+                fx, fy = x + rnd.uniform(-.38, .38)*h, y - rnd.uniform(.8, 1.35)*h
+                cv.drawCircle(fx, fy, 8*s, glow(fruit, 0.5*a*fruit_a, 6)); cv.drawCircle(fx, fy, 6.5*s, fill(fruit, a*fruit_a))
+
+def light_rain(cv, tv, a=1.0, x0=0, x1=W, n=70):
+    """Rain turned into slowly falling glowing particles (mercy)."""
+    rnd = random.Random(9)
+    for i in range(n):
+        x = rnd.uniform(x0, x1); sp = rnd.uniform(60, 140)
+        y = (rnd.uniform(0, FLOOR) + tv*sp) % FLOOR
+        cv.drawCircle(x + 6*math.sin(tv + i), y, 2.2, fill((240, 238, 210), 0.7*a*math.sin(math.pi*y/FLOOR)))

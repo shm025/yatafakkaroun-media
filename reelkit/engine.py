@@ -1,7 +1,7 @@
 """Reel engine: verse text + audio + scene module → 1080x1920 MP4 + cover JPG."""
 import importlib.util, json, os, subprocess, types, numpy as np, skia
 from multiprocessing import Pool
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from . import quran, timing, kit
 from .kit import W, H, FPS, FLOOR, P, seg
 
@@ -92,7 +92,8 @@ class Reel:
 
     # ---------- text ----------
     def _layout(self):
-        top, bottom, maxw = 150, 900, 920
+        self.en_on = getattr(self.scene, 'EN', True)                   # English meaning under the Arabic (Saheeh International)
+        top, bottom, maxw = 150, (840 if self.en_on else 900), 920
         for size in (96, 88, 80, 76, 72, 68, 64, 60, 56, 52, 48, 44, 40, 36):
             f = _font('AmiriQuran-Regular.ttf', size); lh = int(size*1.93)
             wl = lambda ids: f.getlength(' '.join(self.words[j] for j in ids), direction='rtl', language='ar')
@@ -115,8 +116,31 @@ class Reel:
             prefix = [0.0] + [wl(ids[:k]) for k in range(1, len(ids)+1)]
             self.lines.append(dict(ids=ids, xr=xr, y0=y0, y1=y1, band=m[y0:y1], prefix=prefix))
         self.text_bottom = top + lh*len(lines) + (max(0, 200 - 60*(len(lines)-2)) if center else 0)
+        self.ink_bottom = self.text_bottom + int(0.55*size)                # Amiri's kasras/tails reach below the next-line anchor
         ui, uis = _font('Tajawal-Medium.ttf', 40), _font('Tajawal-Medium.ttf', 32)
-        self.m_label = _mask(quran.label(self.s, self.a, self.a2), uis, (W//2, self.text_bottom + 44), 'ma')
+        label_y = self.text_bottom + 44
+        self.en = []
+        if self.en_on:
+            for A in self.ayat:
+                txt = quran.translation(self.s, A['ayah'])
+                for size in (40, 38, 36, 34, 32):
+                    f = _font('EBGaramond.ttf', size); lh = int(size*1.3)
+                    lines, cur = [], ''
+                    for w in txt.split():
+                        t = (cur + ' ' + w).strip()
+                        if cur and f.getlength(t) > 900: lines.append(cur); cur = w
+                        else: cur = t
+                    lines.append(cur)
+                    if len(lines) <= 4: break
+                y = self.ink_bottom + 18
+                im = Image.new('L', (W, H), 0); d = ImageDraw.Draw(im)
+                for i, ln in enumerate(lines): d.text((W//2, y + i*lh), ln, font=f, fill=255, anchor='ma')
+                y0, y1 = int(y - 24), int(y + lh*len(lines) + 24)
+                m = np.asarray(im, np.float32)/255.
+                sh = np.asarray(im.filter(ImageFilter.GaussianBlur(9)), np.float32)/255.
+                self.en.append(dict(band=m[y0:y1], shadow=np.clip(sh[y0:y1]*2.2, 0, 1), y0=y0, y1=y1, start=A['start'], end=A['end']))
+                label_y = max(label_y, y1 + 26)
+        self.m_label = _mask(quran.label(self.s, self.a, self.a2), uis, (W//2, label_y), 'ma')
         self.m_cta = _mask(getattr(self.scene, 'END_CTA', BRAND['cta']), ui, (W//2, 1700), 'ma')   # scene can set its own end-card line
         self.m_name = np.maximum(_mask(BRAND['name'], uis, (W//2, 1785), 'ma'),
                                  0.8*_mask(BRAND['handle'], _font('Tajawal-Medium.ttf', 26), (W//2, 1830), 'ma', 'ltr'))
@@ -162,6 +186,13 @@ class Reel:
             Reel._vig = np.clip(1 - 0.55*np.clip(d-0.45, 0, 1)**1.5, 0, 1)[..., None]
         fr *= Reel._vig
         fr = self._verse_mask(ta, fr)
+        for i, E in enumerate(self.en):                                  # one ayah's meaning at a time, fading in after its first word
+            a = seg(ta, E['start'] + 0.35, E['start'] + 1.15)
+            if i + 1 < len(self.en): a *= 1 - seg(ta, self.en[i+1]['start'] - 0.05, self.en[i+1]['start'] + 0.35)
+            if a > 0:
+                sl = fr[E['y0']:E['y1']]*(1 - 0.5*a*E['shadow'][..., None])        # soft dark halo keeps it legible over light
+                mm = (E['band']*0.9*a)[..., None]
+                fr[E['y0']:E['y1']] = sl*(1-mm) + np.array((218, 230, 226), np.float32)*mm
         for mask, col, a in ((self.m_label, P['teal'], seg(ta, self.dur+0.1, self.dur+0.7)),
                              (self.m_cta, P['text'], 0.92*seg(ta, self.dur+0.5, self.dur+1.1)),
                              (self.m_name, P['teal'], 0.45*seg(tv, 0.3, 1.3))):

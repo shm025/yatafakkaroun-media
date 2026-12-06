@@ -36,6 +36,14 @@ def verse_text(s, a):
     if s not in (1, 9) and a == 0: raise ValueError('verse 0')
     return v.strip()
 
+def translation(s, a):
+    """English meaning, Saheeh International (fawazahmed0 'eng-ummmuhammad'), fetched per ayah and cached."""
+    p = _get(f'https://raw.githubusercontent.com/fawazahmed0/quran-api/1/editions/eng-ummmuhammad/{s}/{a}.json', f'{CACHE}/en_{s}_{a}.json')
+    t = ' '.join(json.load(open(p))['text'].split()).rstrip()
+    if t.count('"') % 2: t += '."'                       # the source drops closing quotes/periods at the end
+    elif t[-1] not in '.!?"': t += '.'
+    return t
+
 def words(s, a):
     """Display tokens: waqf marks attached to the preceding word."""
     out = []

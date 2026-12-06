@@ -141,3 +141,5 @@ Preview any motion: `python3 tools/motion_preview.py <name>` (add new ones to `M
 **Hooks & endings**
 - Frame 1 must be bright and moving (3:139 opened dim and still → 70% skip). Start close on the action, no fade-in (`FADE_IN = 0`), then pull the camera back.
 - Friday/Al-Kahf reels: end on a reminder panel drawn **below the floor** (y≈1440–1670), not over the figures, and set `END_CTA` to a send prompt (e.g. «أرسلها لمن تحب… ليقرأ الكهف اليوم»).
+- English meaning (Dec 2026): the engine shows Saheeh International under the Arabic, one ayah at a time (`EN = False` in a scene turns it off). Leave the area just below the text clear of key action.
+- World change (Dec 2026): `dawn_sky(cv, tv, u)` + `hills(cv, u)` + `near_slopes(cv, u)` + `garden(...)` + `round_tree(...)` give a whole-world shift (night/storm → dawn garden) from one value u. Use it at the verse's turning word, not just a single light beam.
