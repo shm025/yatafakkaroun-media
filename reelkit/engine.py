@@ -75,7 +75,7 @@ class Reel:
             self.audio = os.path.join(quran.CACHE, self.tag + '.wav')
             inp = sum([['-i', f] for f, _, _ in cuts], [])
             fl = ''.join(f'[{i}:a]atrim={c0:.3f}:{c1:.3f},asetpts=PTS-STARTPTS,aresample=44100,'
-                         f'afade=t=in:d=0.02,afade=t=out:st={c1-c0-0.04:.3f}:d=0.04[a{i}];' for i, (f, c0, c1) in enumerate(cuts))
+                         f'afade=t=in:d=0.03,afade=t=out:st={c1-c0-0.12:.3f}:d=0.12[a{i}];' for i, (f, c0, c1) in enumerate(cuts))   # soft tail, no click
             fl += ''.join(f'[a{i}]' for i in range(len(cuts))) + f'concat=n={len(cuts)}:v=0:a=1[a]'
             if not (reuse_audio and os.path.exists(self.audio)):           # workers reuse the parent's file (no write race)
                 tmp = self.audio + f'.{os.getpid()}.wav'

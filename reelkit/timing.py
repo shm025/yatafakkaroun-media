@@ -17,11 +17,18 @@ def _energy(path, hop=0.05):
 def _letters(w): return max(1, len(HARAKAT.sub('', w)))
 
 def speech_bounds(path):
-    """(start, end) of recitation inside the file, seconds."""
+    """(start, end) of recitation inside the file, seconds.
+    Uses the file's own silence as the reference (8 dB above the quietest edge), so a long held madd at the end of an ayah
+    (e.g. «ٱلْوَكِيلُ» in 3:173, held ~2 s at an even level) is not mistaken for silence and cut off."""
     e, dur, hop = _energy(path)
     speech = e > (np.percentile(e, 20) + 0.35*(np.percentile(e, 90) - np.percentile(e, 20)))
     idx = np.where(speech)[0]
-    return idx[0]*hop, min(dur, (idx[-1]+1)*hop), dur
+    on, off = idx[0]*hop, min(dur, (idx[-1]+1)*hop)
+    quiet = min(e[:6].min(), e[-6:].min())
+    loud = np.where(e > quiet + 8)[0]
+    if len(loud):
+        on, off = min(on, loud[0]*hop), max(off, min(dur, (loud[-1]+1)*hop))
+    return on, off, dur
 
 def word_starts(words, path):
     e, dur, hop = _energy(path)
