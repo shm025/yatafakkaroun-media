@@ -27,7 +27,7 @@ AYAH_JOIN = (0.30, 0.08)
 END_CTA = 'أرسلها لإخوتك… وادعُ لوالديك: ربِّ ارحمهما'
 
 FX0, FX, MX = 445, 345, 205          # father (opening / later); mother on the left
-CX0, CX_SJ, CX1 = 250, 575, 665      # the child: first steps from his mother → his sujood place → adult place
+CX0, CX_SJ, CX1 = 282, 575, 665      # the child: first steps from his mother → his sujood place → adult place
 PAR = (196, 210, 226)                # parents' colour
 RED = (220, 90, 70)
 GOLD = (250, 214, 150)
@@ -186,12 +186,13 @@ def actors(cv, k):
     # father
     fp = dict(STAND); fface = 1.0; fx = FX0
     if ta < q['sj'] - 0.6:
-        fp = dict(CROUCH, torso=18, ua1=95, fa1=118, ua2=80, fa2=105)                                  # open arms for his first steps
-        fp = blend(fp, dict(CROUCH, torso=24, ua1=60, fa1=150, ua2=55, fa2=145), seg(ta, 2.5, 3.0))   # catches him in a hug
+        # sitting on his heels on the ground, arms open for his son's first steps, then a hug
+        fp = dict(KNEEL_REST, torso=10, head=6, ua1=72, fa1=98, ua2=62, fa2=90)
+        fp = blend(fp, dict(KNEEL_REST, torso=14, head=8, ua1=52, fa1=148, ua2=46, fa2=140), seg(ta, 2.5, 3.0))
         fface = -1.0
-        fp = blend(fp, STAND, seg(ta, q['sj'] - 1.0, q['sj'] - 0.6))
+        fp = blend(fp, KNEEL_REST, seg(ta, q['sj'] - 1.0, q['sj'] - 0.6))
     elif ta < q['grow0'] + 1.0:
-        fp = sujood_motion(ta, q['sj'], q['sj_up'], down=1.5, up=1.3, start=STAND)
+        fp = sujood_motion(ta, q['sj'], q['sj_up'], down=1.5, up=1.3, start=KNEEL_REST)   # straight down from sitting
         fp = blend(fp, STAND, seg(ta, q['sj_up'] + 1.4, q['grow0'] + 0.8))
     old_f = dict(STAND, hip=94, torso=26, head=16, ua1=36, fa1=30, ua2=-4, fa2=0)
     fp = blend(fp, old_f, age_f) if ta >= q['grow0'] + 0.8 else fp
@@ -212,9 +213,10 @@ def actors(cv, k):
     # mother
     mx, mface = MX, 1.0
     if ta < q['sj'] - 0.6:
-        mp = blend(dict(CROUCH, torso=20, ua1=60, fa1=70), dict(CROUCH, torso=14, ua1=30, fa1=40), seg(ta, 0.2, 1.0))   # lets go of his hand
+        # sitting on her heels beside them, she lets go of his hands and watches him walk
+        mp = blend(dict(KNEEL_REST, torso=12, head=6, ua1=62, fa1=84, ua2=52, fa2=78), dict(KNEEL_REST, torso=4, head=2, ua1=30, fa1=118), seg(ta, 0.3, 1.1))
     elif ta < q['grow0'] + 0.5:
-        mp = blend(CROUCH, dict(KNEEL_DUA, fa1=150 + 3*math.sin(tv*1.6), fa2=145 + 3*math.sin(tv*1.6)), seg(ta, q['sj'] - 0.6, q['sj'] + 0.4))
+        mp = blend(dict(KNEEL_REST, torso=4, ua1=30, fa1=118), dict(KNEEL_DUA, fa1=150 + 3*math.sin(tv*1.6), fa2=145 + 3*math.sin(tv*1.6)), seg(ta, q['sj'] - 0.6, q['sj'] + 0.4))
         mp = blend(mp, STAND, seg(ta, q['sj_up'] + 0.8, q['grow0'] + 0.4))
     else:
         mp = STAND
@@ -240,13 +242,15 @@ def actors(cv, k):
     # «كما ربياني صغيرا»: a golden memory of them carrying him when he was small
     ma = seg(ta, q['mem'], q['mem'] + 1.2)
     if ma > 0:
-        sw = math.sin(tv*2.4)
-        yJ = fig_joints(790, dict(walk(tv*2.6), ua2=40, fa2=52), 1, SC*0.82, -6)
-        mJ2 = fig_joints(950, dict(walk(tv*2.6 + 1), ua1=40, fa1=52), 1, SC*0.78, -6)
-        cy = -40 - 28*max(0, sw)
-        cJ = fig_joints(870, dict(STAND, ua1=95, fa1=95, ua2=-95, fa2=-95, th1=14*sw, th2=-14*sw), 1, SC*0.42, cy)
+        sw = math.sin(tv*2.2); lift = max(0.0, sw)                     # "one, two, three… whee": they swing him up between them
+        yJ = fig_joints(785, dict(STAND, torso=8, head=4, ua1=62, fa1=74, ua2=-6, fa2=-2), 1, SC*0.82, -6)
+        mJ2 = fig_joints(955, dict(STAND, torso=8, head=4, ua1=62, fa1=74, ua2=-6, fa2=-2), -1, SC*0.78, -6)
+        cJ = fig_joints(870 + 10*sw, dict(STAND, ua1=148, fa1=160, ua2=-148, fa2=-160, head=-8,
+                                           th1=8 + 40*lift, sh1=-45*lift, th2=-4 + 30*lift, sh2=-55*lift), 1, SC*0.42, -6 - 62*lift)
         for JJ in (yJ, mJ2): draw_fig(cv, JJ, GOLD, 0.42*ma, 10, None, 1, 10)
         scarf(cv, mJ2, 0.42*ma, (250, 226, 180))
+        for hp, ch in ((yJ['hands'][0], cJ['hands'][1]), (mJ2['hands'][0], cJ['hands'][0])):   # their hands holding his
+            cv.drawLine(*hp, *ch, stroke(GOLD, 0.5*ma, 5))
         sm = seg(ta, q['small'], q['small'] + 0.8)
         draw_fig(cv, cJ, (255, 244, 220), (0.5 + 0.5*sm)*ma, 10 + 8*sm, 'light', sm, 10)
         if sm > 0: cv.drawCircle(cJ['head'][0], cJ['head'][1] + 30, 70, glow(GOLD, 0.35*sm*ma, 30))
