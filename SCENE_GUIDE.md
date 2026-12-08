@@ -148,3 +148,5 @@ Preview any motion: `python3 tools/motion_preview.py <name>` (add new ones to `M
 - English layout (Dec 2026, Salim: "cramped"): the meaning is shown as subtitles below the floor line (EN_Y≈1585), in chunks of ≤ 2 lines split at clause ends or before joining words, timed through the ayah. Keep the area just below the floor free of key action while the ayah plays; end-card panels come after the recitation.
 - Hook (Dec 2026): a short question on screen for the first ~2 s (UI font, not the Mushaf font), e.g. «متى آخر مرة فتحتَ المصحف؟».
 - Captions (Dec 2026): Instagram allows at most 5 hashtags — brand, surah, topic, #تدبر_القرآن, #quran.
+- Don't join an ayah reel and a poem/nasheed into one video (Salim, 8 Dec): the end of the ayah reads as the end of the reel and viewers scroll away. Post them as separate reels (`tools/poem_reel.py` renders a poem reel; `FADE_OUT` in a scene turns off the fade to black).
+- Poem reels: under each verse, a small box with the word meaning or the hadith/ayah it alludes to, with the reference (Salim liked this).

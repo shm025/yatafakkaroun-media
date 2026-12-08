@@ -3,7 +3,7 @@ Concept (Ibn Kathir / al-Sa'di: the dunya blooms quickly like plants after rain,
 he walks over dry, cracked ground under gathering clouds → rain → the whole world turns green (dawn, hills, garden,
 fruit trees) and the dunya pile (gold, cash, a car) glitters beside him; he reaches for it → everything withers to dry
 stalks → the wind blows the stalks and the pile away → «وكان الله على كل شيء مقتدرا»: the storm stops, a ray of light,
-he goes down in sujood and rises into kneeling du'a. Opens the combined reel; the poem (al-Ilbiri) follows.
+he goes down in sujood and rises into kneeling du'a. Standalone reel (the al-Ilbiri poem was posted separately, Dec 2026).
  hook (frame 1)            «الدنيا… كم تدوم؟» while he walks in.
  واضرب لهم مثل الحياة الدنيا  dry cracked ground, dark clouds gather.
  كماء أنزلناه من السماء      rain; he stops and looks up.
@@ -19,9 +19,8 @@ from reelkit.kit import *
 
 LEAD_IN = 0.6
 FADE_IN = 0
-TAIL = 2.2
-FADE_OUT = 0          # the poem follows with a cross-fade (tools/poem_reel.py) — no dip to black
-END_CTA = ' '
+TAIL = 3.6
+END_CTA = 'أرسلها لمن تعلّق قلبه بالدنيا'
 SFX = [(0.6 + 20.5, 'sfx/wind.wav', 0.10)]
 
 YOU0, YOU = 250, 430
