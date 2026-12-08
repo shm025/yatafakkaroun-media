@@ -230,7 +230,8 @@ class Reel:
             if a > 0:
                 mm = (mask*a)[..., None]; fr = fr*(1-mm) + np.array(col, np.float32)*mm
         fi = getattr(self.scene, 'FADE_IN', 0.5)                        # 0 = no fade from black: strong first frame
-        f = (seg(tv, 0, fi) if fi > 0 else 1.0) * (1 - seg(tv, self.total-0.6, self.total))
+        fo = getattr(self.scene, 'FADE_OUT', 0.6)                       # 0 = no fade to black (e.g. a reel that continues into another part)
+        f = (seg(tv, 0, fi) if fi > 0 else 1.0) * ((1 - seg(tv, self.total-fo, self.total)) if fo > 0 else 1.0)
         return np.clip(fr*f, 0, 255).astype(np.uint8)
 
     # ---------- outputs ----------
