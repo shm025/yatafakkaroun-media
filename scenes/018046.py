@@ -5,7 +5,8 @@ in reward and better to hope for): a golden afternoon, "you" between a shining p
 small children playing, under a garland of festive lights. Then days race past: the decorations go out one by one,
 the gold dulls and blows away as dust, the children grow up — and the small lanterns of dhikr and good deeds that
 "you" set down stay, multiply and shine. The grown children kneel beside you in du'a.
- hook (frame 1)   «ماذا يبقى لك… حين يذهب كل شيء؟» bright golden afternoon, sparkling gold, children running.
+ hook (frame 1)   «اليوم الجمعة… هل قرأت سورة الكهف؟» bright golden afternoon, sparkling gold, children running;
+                  then a reminder pill «اليوم الجمعة • لا تنسَ قراءة سورة الكهف» stays on screen until the end card.
  المال            he gestures proudly at the pile of gold bars, coins, cash and the car.
  والبنون           his two small children run and jump around him.
  زينة الحياة الدنيا everything glitters like ornaments under the garland of lights.
@@ -159,10 +160,19 @@ def actors(cv, k):
 def foreground(cv, k):
     ta, tv, T = k.ta, k.tv, k.T
     q = plan(T)
-    hk = 1 - seg(tv, 2.0, 2.8)
-    if hk > 0:
-        draw_text_center(cv, text_image('ماذا يبقى لك…', 76, (255, 255, 255), font='Tajawal-Bold.ttf'), W/2, 640, hk)
-        draw_text_center(cv, text_image('حين يذهب كل شيء؟', 92, (255, 226, 180), font='Tajawal-Bold.ttf'), W/2, 760, hk)
+    hk = 1 - seg(tv, 2.4, 3.2)
+    if hk > 0:     # the Friday reminder is the very first thing on screen
+        draw_text_center(cv, text_image('اليوم الجمعة…', 78, (255, 255, 255), font='Tajawal-Bold.ttf'), W/2, 640, hk)
+        draw_text_center(cv, text_image('هل قرأت سورة الكهف؟', 92, (255, 226, 180), font='Tajawal-Bold.ttf'), W/2, 760, hk)
+    # …and it stays on screen the whole time, until the Jum'ah card takes over
+    ba = seg(tv, 2.6, 3.2)*(1 - seg(ta, q['card'] - 0.3, q['card'] + 0.3))
+    if ba > 0:
+        img = text_image('اليوم الجمعة • لا تنسَ قراءة سورة الكهف', 40, (255, 236, 200), font='Tajawal-Bold.ttf')
+        bw = img.width()/2 + 46
+        pill = skia.RRect.MakeRectXY(skia.Rect(W/2 - bw, 1448, W/2 + bw, 1512), 32, 32)
+        cv.drawRRect(pill, fill((8, 12, 20), 0.82*ba))
+        cv.drawRRect(pill, glow_stroke(P['teal'], 0.4*ba, 3, 8)); cv.drawRRect(pill, stroke(P['teal'], 0.8*ba, 2))
+        draw_text_center(cv, img, W/2, 1480, ba)
     ca = seg(ta, q['card'], q['card'] + 0.8)
     if ca > 0:
         y0, y1 = 1450, 1668
