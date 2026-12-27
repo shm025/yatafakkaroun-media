@@ -89,10 +89,17 @@ python3 make_reel.py log    S:A MEDIA_ID PERMALINK
 Preview any motion: `python3 tools/motion_preview.py <name>` (add new ones to `MOTIONS` there).
 
 ## Lessons learned — do NOT repeat these mistakes
-**Performance (first check, 29 Nov 2026 — early numbers, re-check)**
-- Hook in the first second: a person visibly struggling/searching from frame 1 → ~26–31% skip vs ~62–64% for quiet openings.
-- A striking concept (6:116 blindfolded crowd → fire) gets the most reach, shares and saves; hope/mercy (39:53) the most likes per view and rewatches.
-- Average watch is only 5–8 s → put the turning point in the first ~5 s; avoid long silent lead-ins.
+**Performance (full check, 27 Dec 2026: 27 Instagram reels; replaces the 29 Nov notes)**
+Small samples: treat these as leads to test, not laws. Re-check about every 10 reels.
+- Baseline: median skip rate 66% (left within 3 s), median watch 6.6 s, usual reach 500–1,900. 24.8k total reel reach → 21 followers.
+- Openings that held best (skip 56–60%): a visible struggle or a strange sight already happening in frame 1, drawn large: labelled stairs (29:69), burdens and a closing door (20:25-28), the sea as ink (18:109), a threatened group (3:173), a man leaving his warm bed (32:16).
+- Weakest openings: a lone figure walking through a landscape (2:152 78%, 18:45 80% on only 130 reach), a small figure or a dim/black first frame (94:5-8 72%, 3:139 70%).
+- Hook text alone does not save a plain opening. Questions that raise curiosity («ماذا لو…», «لماذا…», «كم…») got 58–60%; «متى آخر مرة…» (sounds like blame) got 73% (57:16, only 110 reach) and 78% (2:152). Don't use «متى آخر مرة…» again.
+- Shares come from a named person to send it to: parents (17:23-24) 40 per 1,000 reached, the next best 9 (13:28), then 6:116 and Friday 18:46 at about 8, du'a before an exam (20:25-28) at 7.
+- Length does not hurt reach. Story ayat of 38–59 s got the longest watch (3:173-174 18 s, 32:16-17 14 s, 2:286 11 s, 2:155-157 11 s). Don't pick an ayah only because it is short.
+- Skip rate and watch time did not predict reach in these reels. 5 of 27 were barely shown (under 150). Four of those came within 12 h of the previous reel, none of the 10 posted 15 h+ after it. But many reels posted close together did fine (2:286 and 3:139 were 10 minutes apart, both ~1,300+), so spacing is a precaution, not a proven cause.
+- End-card text is seen by few people (typical watch 6.6 s), so anything important must be in the first seconds.
+- TikTok (16 reels, last posted 13 Dec): 62–135 views each, watch 1.5–5.8 s, 6 new followers from 1,408 views, a better follow rate than Instagram but tiny numbers.
 
 **Poses & motion**
 - Sujood: palms on the floor by the head, **elbows raised back off the ground**, nothing in front of the face, hips highest, forehead on the floor.
@@ -144,9 +151,9 @@ Preview any motion: `python3 tools/motion_preview.py <name>` (add new ones to `M
 - English meaning (Dec 2026): the engine shows Saheeh International under the Arabic, one ayah at a time (`EN = False` in a scene turns it off). Leave the area just below the text clear of key action.
 - World change (Dec 2026): `dawn_sky(cv, tv, u)` + `hills(cv, u)` + `near_slopes(cv, u)` + `garden(...)` + `round_tree(...)` give a whole-world shift (night/storm → dawn garden) from one value u. Use it at the verse's turning word, not just a single light beam.
 - Joins between ayat (Dec 2026): the end of an ayah is found from the file's own silence, not from a loudness ratio. Afasy often holds the last madd for ~2 s at an even level (3:173 «ٱلْوَكِيلُ»); the old detector cut it off and the next ayah jumped in. Always listen/check the join energy after rendering a range.
-- Posting (Dec 2026): if a post call is interrupted, assume it may have gone through. Windsor's media list can be ~7 min stale (check `cache_age`), so wait and re-check before posting again. Never post the same video twice: Instagram buries the second copy (3:173-174 copy 2 got 48 reach; 65:2-3, posted minutes after another reel, got 58).
+- Posting (Dec 2026): if a post call is interrupted, assume it may have gone through. Windsor's media list can be ~7 min stale (check `cache_age`), so wait and re-check before posting again. Never post the same video twice: Instagram buries the second copy (3:173-174 copy 2 got 48 reach).
 - English layout (Dec 2026, Salim: "cramped"): the meaning is shown as subtitles below the floor line (EN_Y≈1585), in chunks of ≤ 2 lines split at clause ends or before joining words, timed through the ayah. Keep the area just below the floor free of key action while the ayah plays; end-card panels come after the recitation.
-- Hook (Dec 2026): a short question on screen for the first ~2 s (UI font, not the Mushaf font), e.g. «متى آخر مرة فتحتَ المصحف؟».
+- Hook (Dec 2026): a short question on screen for the first ~2 s (UI font, not the Mushaf font), and only on top of a strong picture. Use a curiosity question («ماذا لو صار البحر كلّه حبرًا؟»), not a blaming one («متى آخر مرة…», see Performance).
 - Captions (Dec 2026): Instagram allows at most 5 hashtags — brand, surah, topic, #تدبر_القرآن, #quran.
 - Don't join an ayah reel and a poem/nasheed into one video (Salim, 8 Dec): the end of the ayah reads as the end of the reel and viewers scroll away. Post them as separate reels (`tools/poem_reel.py` renders a poem reel; `FADE_OUT` in a scene turns off the fade to black).
 - Poem reels: under each verse, a small box with the word meaning or the hadith/ayah it alludes to, with the reference (Salim liked this).
